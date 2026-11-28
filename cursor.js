@@ -3,12 +3,16 @@
   var mx=0,my=0,rx=0,ry=0,cursorEl,infoEl,hasMoved=false;
 
   // 待机：静止 2 分钟开始漫游（首次必现、之后 40% 概率弹源代码浮窗）；
-  // 累计 5 分钟移到屏幕中心开始模拟输入（首次必出题、之后 30% 概率）；
+  // 累计 5 分钟移到屏幕中心（首次必出题、之后 30% 概率）。
+  // 题目：光标拖出选区方框 → 框内显示难题 → 光标到一旁看题 → 回输入框逐字写解题步骤。
   // 短句约 60 秒 / 题目 30 秒轮换，切换时先逐字删旧句再逐字打新句。
   var IDLE_MS = Number(window.__GHOST_IDLE_MS) || 2*60*1000;
   var ROAM_MS = Number(window.__GHOST_ROAM_MS) || 3*60*1000;
   var PHRASE_MS = Number(window.__GHOST_PHRASE_MS) || 60*1000;
   var QUESTION_MS = Number(window.__GHOST_QUESTION_MS) || 30*1000;
+  var QUESTION_DRAG_MS = Number(window.__GHOST_QUESTION_DRAG_MS) || 900;
+  var QUESTION_LOOK_MS = Number(window.__GHOST_QUESTION_LOOK_MS) || 1800;
+  var QUESTION_MOVE_MS = Number(window.__GHOST_QUESTION_MOVE_MS) || 450;
   var CODE_CHANCE = typeof window.__GHOST_CODE_CHANCE==='number' ? window.__GHOST_CODE_CHANCE : 0.4;
   var QUESTION_CHANCE = typeof window.__GHOST_QUESTION_CHANCE==='number' ? window.__GHOST_QUESTION_CHANCE : 0.3;
   var TYPO_CHANCE = typeof window.__GHOST_TYPO_CHANCE==='number' ? window.__GHOST_TYPO_CHANCE : 0.04;
@@ -16,6 +20,7 @@
   var idleTimer=null, typeTimer=null, typeStepTimer=null, itemTimer=null;
   var move=null, pauseUntil=0, lastHoverEl=null, typingBox=null, lastText='';
   var centerFrom=null, centerStart=0, codeWin=null, typingAnchorLeft=null;
+  var questionBox=null, selectRect=null, questionAnim=null, questionRect=null;
   // 首次进入对应阶段时保证展示一次，之后仍按 40% / 30% 概率抽取
   var firstCodePending=true, firstQuestionPending=true;
   // 模拟输入的当前状态：逐字删除旧句 → 逐字打新句，偶尔打错后回退重打
@@ -194,20 +199,98 @@
     typingBox.style.top =Math.max(8,Math.min(my+20,window.innerHeight-h-8))+'px';
   }
 
+  /* =========================================================
+     题目流程：光标拖框 → 框内出题 → 光标在一旁看 → 回输入框写解题步骤
+     全部为纯展示动画，pointer-events:none，不影响真实操作。
+     ========================================================= */
+  function moveGhostTo(x,y,dur,onDone){
+    questionAnim={from:{x:mx,y:my},to:{x:x,y:y},start:performance.now(),dur:Math.max(1,dur),onDone:onDone};
+  }
+  function updateQuestionAnim(){
+    if(!questionAnim) return;
+    var a=questionAnim, t=Math.min(1,(performance.now()-a.start)/a.dur);
+    var e = t<0.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2;
+    mx=a.from.x+(a.to.x-a.from.x)*e;
+    my=a.from.y+(a.to.y-a.from.y)*e;
+    if(t>=1){ questionAnim=null; if(a.onDone) a.onDone(); }
+  }
+  function showSelectRect(r){
+    hideSelectRect();
+    var el=document.createElement('div');
+    el.className='ghost-select';
+    el.style.left=r.left+'px'; el.style.top=r.top+'px';
+    el.style.width='0px'; el.style.height='0px';
+    el.style.transition='width '+QUESTION_DRAG_MS+'ms cubic-bezier(.2,.75,.2,1),height '+QUESTION_DRAG_MS+'ms cubic-bezier(.2,.75,.2,1),opacity .25s';
+    document.body.appendChild(el);
+    void el.offsetWidth;
+    el.style.width=r.width+'px'; el.style.height=r.height+'px';
+    selectRect=el;
+  }
+  function hideSelectRect(){
+    if(selectRect){ selectRect.parentNode.removeChild(selectRect); selectRect=null; }
+  }
+  function showQuestionBox(q,r){
+    hideQuestion();
+    var el=document.createElement('div');
+    el.className='ghost-question';
+    el.textContent=q;
+    document.body.appendChild(el);
+    var w=el.offsetWidth, h=el.offsetHeight;
+    el.style.left=Math.max(8,Math.min(r.left+8,window.innerWidth-w-8))+'px';
+    el.style.top =Math.max(8,Math.min(r.top+8,window.innerHeight-h-8))+'px';
+    questionBox=el;
+  }
+  function hideQuestion(){
+    if(questionBox){ questionBox.parentNode.removeChild(questionBox); questionBox=null; }
+  }
+  function beginQuestion(){
+    var vw=window.innerWidth, vh=window.innerHeight;
+    var w=Math.min(430, vw-36), h=Math.min(250, vh-150);
+    var left=Math.max(18, Math.min(mx-w/2, vw-w-18));
+    var top=Math.max(60, Math.min(my-h/2, vh-h-120));
+    questionRect={left:left,top:top,width:w,height:h};
+    if(typingBox) typingBox.classList.add('is-pending');
+    // 先移到方框左上角，再拖到右下角（选区随光标长大）
+    moveGhostTo(left, top, QUESTION_MOVE_MS, function(){
+      showSelectRect(questionRect);
+      moveGhostTo(left+w, top+h, QUESTION_DRAG_MS, function(){
+        showQuestionBox(pendingItem.question, questionRect);
+        // 光标停在题目旁“看题”，再移到输入框下方开始写步骤
+        var asideX=Math.min(vw-24, left+w+34), asideY=Math.max(24, top+22);
+        moveGhostTo(asideX, asideY, QUESTION_MOVE_MS, function(){
+          scheduleType(function(){
+            if(selectRect) selectRect.classList.add('is-done');
+            var fading=selectRect;
+            scheduleType(function(){ if(selectRect===fading) hideSelectRect(); },260);
+            var inX=left+12, inY=Math.min(vh-56, top+h+46);
+            moveGhostTo(inX, inY, QUESTION_MOVE_MS, function(){
+              typingAnchorLeft=null;
+              if(typingBox) typingBox.classList.remove('is-pending');
+              runTypedItem();
+            });
+          }, QUESTION_LOOK_MS);
+        });
+      });
+    });
+  }
+
   // 短句库 ghost-phrases.js / 题库 ghost-questions.js，均为可编辑的分组数组
+  function entryKey(x){ return typeof x==='string' ? x : ((x && x.q) || ''); }
   function flatten(source){
     if(!source) return [];
     var arr = Array.isArray(source) ? source : Object.keys(source).reduce(function(a,k){
       if(Array.isArray(source[k])) a=a.concat(source[k]);
       return a;
     },[]);
-    return arr.filter(function(x){ return typeof x==='string' && x.trim(); });
+    return arr.filter(function(x){ return (typeof x==='string' && x.trim()) || (x && typeof x==='object' && x.q); });
   }
   function pickText(arr, prev){
     if(!arr.length) return '';
-    var t=arr[Math.floor(Math.random()*arr.length)];
-    if(arr.length>1 && t===prev){
-      t=arr[(arr.indexOf(t)+1+Math.floor(Math.random()*(arr.length-1)))%arr.length];
+    var i=Math.floor(Math.random()*arr.length);
+    var t=arr[i];
+    if(arr.length>1 && entryKey(t)===prev){
+      i=(i+1+Math.floor(Math.random()*(arr.length-1)))%arr.length;
+      t=arr[i];
     }
     return t;
   }
@@ -219,13 +302,23 @@
     var arr=isQ ? flatten(window.GHOST_QUESTIONS) : flatten(window.GHOST_PHRASES);
     if(!arr.length){ isQ=false; arr=flatten(window.GHOST_PHRASES); }
     if(!arr.length) arr=['I am waiting.'];
-    var text=pickText(arr,lastText);
-    lastText=text;
+    var item=pickText(arr,lastText);
+    lastText=entryKey(item);
+    var question=null, solution=null;
+    if(isQ && item && typeof item==='object'){
+      question=String(item.q||'');
+      solution=Array.isArray(item.steps) ? item.steps.join('\n') : String(item.steps||'');
+    }else if(isQ){
+      question=String(item);
+      solution=String(item);
+    }
+    var text=isQ && solution ? solution : String(item);
     var chars=Array.from(text);
     return {
       isQ:isQ,
+      question:question,
       chars:chars,
-      base:Math.max(35,Math.min(150,Math.round((isQ?3600:2800)/Math.max(1,chars.length))))
+      base:Math.max(35,Math.min(150,Math.round((isQ?6000:2800)/Math.max(1,chars.length))))
     };
   }
 
@@ -307,6 +400,7 @@
   function transitionItem(){
     if(state!=='typing'||!typingBox) return;
     itemTimer=null;
+    hideQuestion(); hideSelectRect();
     pendingItem=prepareItem();
     typingBox.classList.add('is-erasing');
     eraseStep();
@@ -325,11 +419,15 @@
     }
   }
   function startTypedItem(){
+    if(pendingItem.question){ beginQuestion(); return; }
+    runTypedItem();
+  }
+  function runTypedItem(){
     typeChars=pendingItem.chars;
     typeBase=pendingItem.base;
     typeIndex=0;
     typed=[];
-    typingBox.classList.remove('is-typo','is-erasing');
+    typingBox.classList.remove('is-typo','is-erasing','is-pending');
     typingBox.classList.toggle('is-question',pendingItem.isQ);
     renderTyped();
     scheduleType(typeStep,typeBase);
@@ -386,7 +484,8 @@
     move=null;
     centerFrom=null;
     typed=[]; typeChars=[]; typeIndex=0; pendingItem=null; typingAnchorLeft=null;
-    hideCodeWindow();
+    questionAnim=null; questionRect=null;
+    hideQuestion(); hideSelectRect(); hideCodeWindow();
     if(state!=='idle'){
       clearHover(true);
       if(cursorEl) cursorEl.classList.remove('is-typing');
@@ -425,7 +524,8 @@
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) activity(); });
 
   function loop(){
-    if(state==='roam') updateGhost();
+    if(questionAnim) updateQuestionAnim();
+    else if(state==='roam') updateGhost();
     else if(state==='centering') updateCentering();
     rx+=(mx-rx)*0.18;
     ry+=(my-ry)*0.18;
