@@ -47,6 +47,8 @@ img,video{-webkit-user-drag:none;user-select:none}
 .ghost-typing__caret{display:inline-block;width:1px;height:13px;background:var(--fg);animation:ghostCaretBlink 1s steps(1,end) infinite}
 .ghost-typing.is-question{border-color:var(--fg-dim)}
 .ghost-typing.is-typo .ghost-typing__text{color:var(--danger)}
+/* 逐字退格时停止闪烁、光标常亮，跟着文字末端向左移动 */
+.ghost-typing.is-erasing .ghost-typing__caret{animation:none;opacity:1}
 @keyframes ghostCaretBlink{0%,49%{opacity:1}50%,100%{opacity:0}}
 /* 待机漫游时随机弹出的“源代码浮窗” */
 .ghost-code{position:fixed;z-index:2147483645;pointer-events:none;width:min(420px,calc(100vw - 24px));background:var(--surface);border:1px solid var(--line-2);border-radius:8px;box-shadow:0 22px 60px rgba(0,0,0,.4),0 2px 8px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.05);font-family:var(--mono);font-size:10.5px;line-height:1.65;color:var(--fg);overflow:hidden;animation:ghostCodeIn .3s var(--ease) both}

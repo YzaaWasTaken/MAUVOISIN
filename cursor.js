@@ -15,7 +15,7 @@
   var state='idle';               // idle | roam | centering | typing
   var idleTimer=null, typeTimer=null, typeStepTimer=null, itemTimer=null;
   var move=null, pauseUntil=0, lastHoverEl=null, typingBox=null, lastText='';
-  var centerFrom=null, centerStart=0, codeWin=null;
+  var centerFrom=null, centerStart=0, codeWin=null, typingAnchorLeft=null;
   // 首次进入对应阶段时保证展示一次，之后仍按 40% / 30% 概率抽取
   var firstCodePending=true, firstQuestionPending=true;
   // 模拟输入的当前状态：逐字删除旧句 → 逐字打新句，偶尔打错后回退重打
@@ -186,7 +186,11 @@
   function positionTypingBox(){
     if(!typingBox) return;
     var w=typingBox.offsetWidth||120, h=typingBox.offsetHeight||24;
-    typingBox.style.left=Math.max(8,Math.min(mx-w/2,window.innerWidth-w-8))+'px';
+    // 打字框左边缘锚定：文字逐字删除时框宽变窄，竖线光标随之左移，像真实退格
+    if(typingAnchorLeft===null){
+      typingAnchorLeft=Math.max(8,Math.min(mx-w/2,window.innerWidth-w-8));
+    }
+    typingBox.style.left=Math.max(8,Math.min(typingAnchorLeft,window.innerWidth-w-8))+'px';
     typingBox.style.top =Math.max(8,Math.min(my+20,window.innerHeight-h-8))+'px';
   }
 
@@ -294,7 +298,8 @@
     scheduleType(typeStep,typingDelay(typeBase));
   }
 
-  // 轮到下一条：先把当前文字一个字一个字删干净，再开始打新的一条
+  // 轮到下一条：先把当前文字像真人按退格一样逐字删掉（1+1=2 → 1+1= → 1+1 → 1+ → 1 → ...）
+  // 光标跟随文字末端，删除速度有快有慢、偶尔停顿，删空后再逐字打新的一条。
   function finishItem(){
     typeStepTimer=null;
     itemTimer=setTimeout(transitionItem,pendingItem.isQ?QUESTION_MS:PHRASE_MS);
@@ -303,6 +308,7 @@
     if(state!=='typing'||!typingBox) return;
     itemTimer=null;
     pendingItem=prepareItem();
+    typingBox.classList.add('is-erasing');
     eraseStep();
   }
   function eraseStep(){
@@ -310,7 +316,10 @@
     if(typed.length){
       typed.pop();
       renderTyped();
-      scheduleType(eraseStep,55+Math.random()*60);
+      var delay=85+Math.random()*95;                  // 约 85–180ms 一个字，接近真人退格
+      if(Math.random()<0.12) delay+=180+Math.random()*220;  // 偶尔停下来想一下
+      if(typed.length===1) delay+=120+Math.random()*160;    // 删到只剩一个字时略停顿
+      scheduleType(eraseStep,delay);
     }else{
       startTypedItem();
     }
@@ -320,7 +329,7 @@
     typeBase=pendingItem.base;
     typeIndex=0;
     typed=[];
-    typingBox.classList.remove('is-typo');
+    typingBox.classList.remove('is-typo','is-erasing');
     typingBox.classList.toggle('is-question',pendingItem.isQ);
     renderTyped();
     scheduleType(typeStep,typeBase);
@@ -335,7 +344,7 @@
     box.innerHTML='<span class="ghost-typing__text"></span><span class="ghost-typing__caret"></span>';
     document.body.appendChild(box);
     typingBox=box;
-    typed=[]; typeChars=[]; typeIndex=0; pendingItem=null;
+    typed=[]; typeChars=[]; typeIndex=0; pendingItem=null; typingAnchorLeft=null;
     pendingItem=prepareItem();
     startTypedItem();
   }
@@ -376,7 +385,7 @@
     lastText='';
     move=null;
     centerFrom=null;
-    typed=[]; typeChars=[]; typeIndex=0; pendingItem=null;
+    typed=[]; typeChars=[]; typeIndex=0; pendingItem=null; typingAnchorLeft=null;
     hideCodeWindow();
     if(state!=='idle'){
       clearHover(true);
