@@ -2275,6 +2275,15 @@ function renderArticles(){
   }
 }
 
+function normalizeArticleOrder(){
+  APP.articleFolders.forEach((f, i) => { if(typeof f.order !== 'number') f.order = i; });
+  const byFolder = {};
+  APP.articles.forEach(a => { (byFolder[a.folderId] = byFolder[a.folderId] || []).push(a); });
+  Object.keys(byFolder).forEach(fid => {
+    byFolder[fid].sort((a,b) => (b.updated||0) - (a.updated||0))
+      .forEach((a, i) => { if(typeof a.order !== 'number') a.order = i; });
+  });
+}
 function orderedFolders(){
   return APP.articleFolders.slice().sort((a,b) => (a.order||0) - (b.order||0));
 }
@@ -2865,11 +2874,19 @@ function submitPrompt(){
 function confirm2(message){
   return new Promise(resolve => {
     openModal('CONFIRM', `<div style="font-size:12px;line-height:1.6;padding:6px 0">${esc(message)}</div>`, `
-      <button class="admin-btn" onclick="closeModal();window._confirmResolve(false)">CANCEL</button>
-      <button class="admin-btn admin-btn--danger" onclick="closeModal();window._confirmResolve(true)">CONFIRM</button>
+      <button class="admin-btn" onclick="submitConfirm(false)">CANCEL</button>
+      <button class="admin-btn admin-btn--danger" onclick="submitConfirm(true)">CONFIRM</button>
     `);
     window._confirmResolve = resolve;
   });
+}
+
+/* 先取值再关闭：closeModal() 会清空 _confirmResolve，避免回调丢失 */
+function submitConfirm(ok){
+  const r = window._confirmResolve;
+  window._confirmResolve = null;
+  closeModal();
+  if(r) r(!!ok);
 }
 
 /* ============================================================
@@ -3080,6 +3097,7 @@ async function init(){
     normalizeZOrder(); // 修复历史超大 z，统一为紧凑 1..N
     APP.articleFolders = data.articleFolders || [];
     APP.articles = data.articles || [];
+    normalizeArticleOrder();
     APP.deskLayouts = data.deskLayouts || {};
     APP.theme = localStorage.getItem(THEME_KEY) || data.theme || 'dark';
   } catch(err) {
@@ -3197,5 +3215,6 @@ window.execEditor = execEditor;
 window.setArticleFont = setArticleFont;
 window.scrollToHeading = scrollToHeading;
 window.updateTOC = updateTOC;
+window.submitConfirm = submitConfirm;
 
 })();
