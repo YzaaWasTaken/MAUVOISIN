@@ -24,7 +24,7 @@
 html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;scroll-behavior:smooth}
 body{font-family:var(--mono);background:var(--bg);color:var(--fg);overflow-x:hidden;cursor:none}
 body.modal-open{overflow:hidden}
-@media(pointer:coarse){body{cursor:auto}.cursor,.cursor-info{display:none!important}}
+@media(pointer:coarse){body{cursor:auto}.cursor,.cursor-info,.ghost-typing,.ghost-code{display:none!important}}
 img,video{-webkit-user-drag:none;user-select:none}
 ::selection{background:var(--fg);color:var(--bg)}
 ::-webkit-scrollbar{width:0px;height:0px}
@@ -39,6 +39,29 @@ img,video{-webkit-user-drag:none;user-select:none}
 .cursor.is-hover .cursor__ring{width:44px;height:44px;opacity:.8}
 .cursor.is-down .cursor__ring{width:20px;height:20px}
 .cursor.is-hidden{opacity:0!important}
+/* 待机过久：光标变成输入光标（I-beam），配合闪烁输入标 */
+.cursor.is-typing .cursor__dot,.cursor.is-typing .cursor__ring{display:none}
+.cursor.is-typing::after{content:"";position:absolute;left:0;top:0;width:2px;height:26px;background:#fff;transform:translate(-50%,-50%)}
+.cursor.is-typing::before{content:"";position:absolute;left:0;top:0;width:10px;height:2px;background:#fff;transform:translate(-50%,-13px);box-shadow:0 26px 0 #fff}
+.ghost-typing{position:fixed;z-index:2147483645;pointer-events:none;display:inline-flex;align-items:center;gap:2px;font-family:var(--mono);font-size:12px;letter-spacing:.06em;padding:5px 8px;background:var(--surface);color:var(--fg);border:1px solid var(--line-2);max-width:calc(100vw - 16px);overflow-wrap:anywhere;box-shadow:0 6px 24px rgba(0,0,0,.18)}
+.ghost-typing__caret{display:inline-block;width:1px;height:13px;background:var(--fg);animation:ghostCaretBlink 1s steps(1,end) infinite}
+.ghost-typing.is-question{border-color:var(--fg-dim)}
+.ghost-typing.is-typo .ghost-typing__text{color:var(--danger)}
+@keyframes ghostCaretBlink{0%,49%{opacity:1}50%,100%{opacity:0}}
+/* 待机漫游时随机弹出的“源代码浮窗” */
+.ghost-code{position:fixed;z-index:2147483645;pointer-events:none;width:min(420px,calc(100vw - 24px));background:var(--surface);border:1px solid var(--line-2);border-radius:8px;box-shadow:0 22px 60px rgba(0,0,0,.4),0 2px 8px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.05);font-family:var(--mono);font-size:10.5px;line-height:1.65;color:var(--fg);overflow:hidden;animation:ghostCodeIn .3s var(--ease) both}
+@keyframes ghostCodeIn{from{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:none}}
+.ghost-code__bar{position:relative;display:flex;align-items:center;justify-content:center;padding:7px 10px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,var(--surface-2),var(--surface))}
+.ghost-code__dots{position:absolute;left:10px;top:50%;transform:translateY(-50%);display:flex;gap:5px}
+.ghost-code__dots b{display:block;width:7px;height:7px;border-radius:50%;opacity:.9;box-shadow:inset 0 0 0 1px rgba(0,0,0,.16)}
+.ghost-code__dots b:nth-child(1){background:#ff5f57}
+.ghost-code__dots b:nth-child(2){background:#febc2e}
+.ghost-code__dots b:nth-child(3){background:#28c840}
+.ghost-code__file{color:var(--fg-dim);letter-spacing:.12em;font-size:9px;text-transform:lowercase}
+.ghost-code__body{margin:0;padding:10px 12px 11px;font:inherit;white-space:pre-wrap;word-break:break-word;background:linear-gradient(180deg,rgba(127,127,127,.05),transparent 45%)}
+.ghost-code__line{display:flex;gap:10px;min-height:1.65em}
+.ghost-code__line i{flex:0 0 18px;padding-right:8px;border-right:1px solid var(--line);color:var(--fg-dimer);font-style:normal;text-align:right;user-select:none}
+.ghost-code__line span{white-space:pre-wrap;word-break:break-word}
 
 .cursor-info{position:fixed;top:0;left:0;pointer-events:none;z-index:2147483646;font-family:var(--mono);font-size:9px;letter-spacing:.1em;text-transform:uppercase;opacity:0;will-change:transform;transition:opacity .15s var(--ease)}
 .cursor-info.is-visible{opacity:1}
@@ -103,7 +126,7 @@ img,video{-webkit-user-drag:none;user-select:none}
 .gallery__hover-tags{position:absolute;bottom:0;left:0;right:0;display:flex;gap:4px;padding:10px;opacity:0;transform:translateY(10px);transition:all .35s var(--ease);z-index:3;pointer-events:none;flex-wrap:wrap}
 .gallery__item:hover .gallery__hover-tags{opacity:1;transform:translateY(0)}
 .gallery__hover-tag{font-size:8px;letter-spacing:.1em;text-transform:uppercase;background:var(--bg);color:var(--fg);padding:3px 7px;white-space:nowrap;backdrop-filter:blur(4px)}
-.gallery__hover-title{position:absolute;top:0;left:0;right:0;padding:10px;font-size:10px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;opacity:0;transform:translateY(-10px);transition:all .35s var(--ease);z-index:3;pointer-events:none;text-shadow:0 1px 8px rgba(0,0,0,.8)}
+.gallery__hover-title{position:absolute;top:0;right:0;padding:10px;font-size:10px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;text-align:right;opacity:0;transform:translateY(-10px);transition:all .35s var(--ease);z-index:3;pointer-events:none;text-shadow:0 1px 8px rgba(0,0,0,.8)}
 .gallery__item:hover .gallery__hover-title{opacity:1;transform:translateY(0)}
 .gallery__item.is-filtered-out{display:none}
 
@@ -397,8 +420,6 @@ img,video{-webkit-user-drag:none;user-select:none}
 .archive-viewer__bar button{font-family:var(--mono);font-size:16px;line-height:1;min-width:36px;height:30px;background:var(--surface);color:var(--fg);border:1px solid var(--line-2);cursor:pointer}
 .archive-viewer__bar button:disabled{opacity:.28;cursor:default}
 /* 档案注释：悬停显示、查看器下方展示 */
-.archive-viewer__note{max-width:min(92vw,760px);max-height:22vh;overflow-y:auto;font-family:var(--mono);font-size:11px;letter-spacing:.08em;line-height:1.7;color:var(--fg-dim);text-align:center;white-space:pre-wrap}
-.archive-viewer__note:empty{display:none}
 
 /* 便利贴纸张风格 */
 .sticky-note{padding:16px;height:100%;display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden}
@@ -738,7 +759,6 @@ textarea.field__input{resize:vertical;min-height:60px;line-height:1.5}
   .sheet{touch-action:none;cursor:grab}
   .sheet.is-dragging{cursor:grabbing}
   .archive-viewer img{max-width:96vw;max-height:76vh}
-  .archive-viewer__note{font-size:10px;max-width:94vw}
 }
 
 [data-cursor-title]{cursor:none}

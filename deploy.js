@@ -821,9 +821,9 @@ function renderSheets(){
     const el = document.createElement('div');
     el.className = 'sheet' + (s.isSticky ? ' is-sticky' : '') + (matches ? '' : ' is-filtered-out');
     el.dataset.id = s.id;
-    // 档案叠悬停显示注释，不再显示文件名
-    el.dataset.cursorTitle = s.isArchive ? (s.note || item.title || '')
-      : (s.isSticky ? (s.title || 'STICKY NOTE') : (item.title || ''));
+    // 档案固定显示「档案纸」；其他 sheet/便签显示各自注释，注释为空时回退原文件名
+    el.dataset.cursorTitle = s.isArchive ? '档案纸'
+      : (s.note || (s.isSticky ? (s.title || 'STICKY NOTE') : (item.title || '')));
     el.style.zIndex = s.z || (i + 1);
     const k = deskScale();
     const drawW = Math.round(dim.w * k), drawH = Math.round(dim.h * k);
@@ -840,7 +840,7 @@ function renderSheets(){
         <div class="sticky-note ${colorCls}" style="font-family:${s.fontFamily || 'var(--mono)'};font-size:${s.fontSize || '12px'}">
           ${s.title ? `<div class="sticky-note__title">${esc(s.title)}</div>` : ''}
           <div class="sticky-note__body">${esc(s.content || '')}</div>
-          ${s.scribble ? `<img src="${s.scribble}" style="width:100%;height:auto;margin-top:6px;border:1px solid rgba(0,0,0,.1);pointer-events:none" draggable="false">` : ''}
+          ${s.scribble ? `<img src="${s.scribble}" style="width:100%;height:auto;margin-top:6px;mix-blend-mode:multiply;pointer-events:none" draggable="false">` : ''}
           <div class="sticky-note__meta">STICKY · ${formatDate(s.created)}</div>
         </div>
       `;
@@ -1532,7 +1532,6 @@ function ensureArchiveViewer(){
       <button id="archiveViewerClose" title="Close">×</button>
     </div>
     <img id="archiveViewerImg" alt="ARCHIVE PAGE">
-    <div class="archive-viewer__note" id="archiveViewerNoteText"></div>
   `;
   document.body.appendChild(ov);
   // 档案查看器按需求不提供手动缩放（只有普通图片 sheet 聚焦可缩放）
@@ -1581,8 +1580,6 @@ function renderArchiveViewer(){
   document.getElementById('archiveViewerCount').textContent = (idx + 1) + ' / ' + pages.length;
   document.getElementById('archiveViewerPrev').disabled = idx <= 0;
   document.getElementById('archiveViewerNext').disabled = idx >= pages.length - 1;
-  const noteText = document.getElementById('archiveViewerNoteText');
-  if(noteText) noteText.textContent = s.note || '';
 }
 function archiveViewerNav(dir){
   const s = APP.sheets.find(x => x.id === ARCHIVE_VIEW_ID);
@@ -1790,6 +1787,10 @@ function openSheetEditor(sheetId){
       <label class="field__label">SHEET TAGS (逗号分隔)</label>
       <input class="field__input" id="edSheetTags" value="${escAttr((sheet.tags||[]).join(', '))}" placeholder="TAG1, TAG2...">
     </div>
+    <div class="field">
+      <label class="field__label">NOTE / 注释（鼠标悬停时显示，替代文件名）</label>
+      <textarea class="field__input" id="edSheetNote" rows="3" placeholder="Write a note...">${esc(sheet.note||'')}</textarea>
+    </div>
   `;
   openModal('EDIT SHEET', body, `
     <button class="admin-btn" onclick="closeModal()">CANCEL</button>
@@ -1811,6 +1812,9 @@ async function saveSheet(id){
 
   const tags = document.getElementById('edSheetTags').value.trim();
   sheet.tags = tags ? tags.split(',').map(t=>t.trim().toUpperCase()).filter(Boolean) : [];
+
+  const noteEl = document.getElementById('edSheetNote');
+  if(noteEl) sheet.note = noteEl.value.trim();
 
   await idbPut('sheets', sheet);
   closeModal();
@@ -1888,6 +1892,10 @@ function openStickyEditor(stickyId){
     <div class="field">
       <label class="field__label">便利贴正文内容</label>
       <textarea class="field__input" id="edStickyContent" style="min-height:120px" placeholder="在此输入文字记录灵感...">${esc(s.content||'')}</textarea>
+    </div>
+    <div class="field">
+      <label class="field__label">NOTE / 注释（鼠标悬停时显示，替代文件名）</label>
+      <textarea class="field__input" id="edStickyNote" rows="3" placeholder="Write a note...">${esc(s.note||'')}</textarea>
     </div>
     <div class="field">
       <label class="field__label">便利贴底色</label>
@@ -2053,7 +2061,18 @@ function getScribbleData(){
   if(!canvas) return null;
   const wrap = document.getElementById('scribbleWrap');
   if(!wrap || wrap.style.display === 'none') return null;
-  return canvas.toDataURL('image/png');
+  // 画板编辑时是白底，导出时把白色像素转为透明，贴到便签上只看到笔迹
+  const out = document.createElement('canvas');
+  out.width = canvas.width; out.height = canvas.height;
+  const octx = out.getContext('2d');
+  octx.drawImage(canvas, 0, 0);
+  const img = octx.getImageData(0, 0, out.width, out.height);
+  const d = img.data;
+  for(let i = 0; i < d.length; i += 4){
+    if(d[i] > 244 && d[i+1] > 244 && d[i+2] > 244) d[i+3] = 0;
+  }
+  octx.putImageData(img, 0, 0);
+  return out.toDataURL('image/png');
 }
 
 async function saveSticky(id){
@@ -2075,6 +2094,8 @@ async function saveSticky(id){
   s.branchId = document.getElementById('edStickyBranch').value;
   s.title = document.getElementById('edStickyTitle').value.trim();
   s.content = document.getElementById('edStickyContent').value.trim();
+  const noteEl = document.getElementById('edStickyNote');
+  if(noteEl) s.note = noteEl.value.trim();
   s.color = document.getElementById('edStickyColor').value;
   s.fontFamily = document.getElementById('edStickyFont').value;
   s.fontSize = document.getElementById('edStickyFontSize').value;
