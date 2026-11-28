@@ -4,13 +4,14 @@
 
   // 待机：静止 2 分钟开始漫游（首次必现、之后 40% 概率弹源代码浮窗）；
   // 累计 5 分钟移到屏幕中心（首次必出题、之后 30% 概率）。
-  // 题目：光标拖出选区方框 → 框内显示难题 → 光标到一旁看题 → 回输入框逐字写解题步骤。
-  // 短句约 60 秒 / 题目 30 秒轮换，切换时先逐字删旧句再逐字打新句。
+  // 题目：模拟报错弹窗（带可点的叉）→ 光标在一旁看题 → 回输入框逐字写解题步骤
+  //       → 写完后光标移到叉上模拟点击，关掉报错。
+  // 真实鼠标接管操控权：接管瞬间光标停在待机结束时的原位置，不跳、不重定位；
+  // 之后才由真实鼠标驱动，沿原有平滑手感跟随，最终与真实坐标一致。
   var IDLE_MS = Number(window.__GHOST_IDLE_MS) || 2*60*1000;
   var ROAM_MS = Number(window.__GHOST_ROAM_MS) || 3*60*1000;
   var PHRASE_MS = Number(window.__GHOST_PHRASE_MS) || 60*1000;
   var QUESTION_MS = Number(window.__GHOST_QUESTION_MS) || 30*1000;
-  var QUESTION_DRAG_MS = Number(window.__GHOST_QUESTION_DRAG_MS) || 900;
   var QUESTION_LOOK_MS = Number(window.__GHOST_QUESTION_LOOK_MS) || 1800;
   var QUESTION_MOVE_MS = Number(window.__GHOST_QUESTION_MOVE_MS) || 450;
   var CODE_CHANCE = typeof window.__GHOST_CODE_CHANCE==='number' ? window.__GHOST_CODE_CHANCE : 0.4;
@@ -20,7 +21,8 @@
   var idleTimer=null, typeTimer=null, typeStepTimer=null, itemTimer=null;
   var move=null, pauseUntil=0, lastHoverEl=null, typingBox=null, lastText='';
   var centerFrom=null, centerStart=0, codeWin=null, typingAnchorLeft=null;
-  var questionBox=null, selectRect=null, questionAnim=null, questionRect=null;
+  var questionBox=null, questionAnim=null;
+  var takeoverPending=false, lastMoveEvent=null;
   // 首次进入对应阶段时保证展示一次，之后仍按 40% / 30% 概率抽取
   var firstCodePending=true, firstQuestionPending=true;
   // 模拟输入的当前状态：逐字删除旧句 → 逐字打新句，偶尔打错后回退重打
@@ -200,7 +202,8 @@
   }
 
   /* =========================================================
-     题目流程：光标拖框 → 框内出题 → 光标在一旁看 → 回输入框写解题步骤
+     题目流程：模拟报错弹窗（带可点的叉）→ 光标在一旁看题 → 回输入框写步骤
+     → 写完后光标移到叉上模拟点击，弹窗消失。
      全部为纯展示动画，pointer-events:none，不影响真实操作。
      ========================================================= */
   function moveGhostTo(x,y,dur,onDone){
@@ -214,63 +217,60 @@
     my=a.from.y+(a.to.y-a.from.y)*e;
     if(t>=1){ questionAnim=null; if(a.onDone) a.onDone(); }
   }
-  function showSelectRect(r){
-    hideSelectRect();
-    var el=document.createElement('div');
-    el.className='ghost-select';
-    el.style.left=r.left+'px'; el.style.top=r.top+'px';
-    el.style.width='0px'; el.style.height='0px';
-    el.style.transition='width '+QUESTION_DRAG_MS+'ms cubic-bezier(.2,.75,.2,1),height '+QUESTION_DRAG_MS+'ms cubic-bezier(.2,.75,.2,1),opacity .25s';
-    document.body.appendChild(el);
-    void el.offsetWidth;
-    el.style.width=r.width+'px'; el.style.height=r.height+'px';
-    selectRect=el;
-  }
-  function hideSelectRect(){
-    if(selectRect){ selectRect.parentNode.removeChild(selectRect); selectRect=null; }
-  }
-  function showQuestionBox(q,r){
+  function showErrorBox(q){
     hideQuestion();
     var el=document.createElement('div');
-    el.className='ghost-question';
-    el.textContent=q;
+    el.className='ghost-error';
+    el.innerHTML='<div class="ghost-error__bar"><span class="ghost-error__badge">!</span>'
+      +'<span class="ghost-error__title">Uncaught MathError</span>'
+      +'<span class="ghost-error__close">×</span></div>'
+      +'<pre class="ghost-error__body"></pre>';
+    el.querySelector('.ghost-error__body').textContent=q;
     document.body.appendChild(el);
     var w=el.offsetWidth, h=el.offsetHeight;
-    el.style.left=Math.max(8,Math.min(r.left+8,window.innerWidth-w-8))+'px';
-    el.style.top =Math.max(8,Math.min(r.top+8,window.innerHeight-h-8))+'px';
+    el.style.left=Math.max(16,Math.min((window.innerWidth-w)/2,window.innerWidth-w-16))+'px';
+    el.style.top =Math.max(64,Math.min((window.innerHeight-h)/2-30,window.innerHeight-h-80))+'px';
     questionBox=el;
   }
   function hideQuestion(){
-    if(questionBox){ questionBox.parentNode.removeChild(questionBox); questionBox=null; }
+    if(!questionBox) return;
+    var el=questionBox; questionBox=null;
+    el.classList.add('is-closing');
+    setTimeout(function(){ if(el.parentNode) el.parentNode.removeChild(el); },240);
   }
   function beginQuestion(){
     var vw=window.innerWidth, vh=window.innerHeight;
-    var w=Math.min(430, vw-36), h=Math.min(250, vh-150);
-    var left=Math.max(18, Math.min(mx-w/2, vw-w-18));
-    var top=Math.max(60, Math.min(my-h/2, vh-h-120));
-    questionRect={left:left,top:top,width:w,height:h};
     if(typingBox) typingBox.classList.add('is-pending');
-    // 先移到方框左上角，再拖到右下角（选区随光标长大）
-    moveGhostTo(left, top, QUESTION_MOVE_MS, function(){
-      showSelectRect(questionRect);
-      moveGhostTo(left+w, top+h, QUESTION_DRAG_MS, function(){
-        showQuestionBox(pendingItem.question, questionRect);
-        // 光标停在题目旁“看题”，再移到输入框下方开始写步骤
-        var asideX=Math.min(vw-24, left+w+34), asideY=Math.max(24, top+22);
-        moveGhostTo(asideX, asideY, QUESTION_MOVE_MS, function(){
-          scheduleType(function(){
-            if(selectRect) selectRect.classList.add('is-done');
-            var fading=selectRect;
-            scheduleType(function(){ if(selectRect===fading) hideSelectRect(); },260);
-            var inX=left+12, inY=Math.min(vh-56, top+h+46);
-            moveGhostTo(inX, inY, QUESTION_MOVE_MS, function(){
-              typingAnchorLeft=null;
-              if(typingBox) typingBox.classList.remove('is-pending');
-              runTypedItem();
-            });
-          }, QUESTION_LOOK_MS);
+    showErrorBox(pendingItem.question);
+    var r=questionBox.getBoundingClientRect();
+    // 光标先停在报错弹窗旁边“看题”，再移到输入框下方开始写步骤
+    var asideX=Math.min(vw-24, r.right+30), asideY=Math.min(vh-30, r.top+26);
+    moveGhostTo(asideX, asideY, QUESTION_MOVE_MS, function(){
+      scheduleType(function(){
+        var inX=Math.max(16,Math.min(r.left+10,vw-140));
+        var inY=Math.min(vh-50, r.bottom+44);
+        moveGhostTo(inX, inY, QUESTION_MOVE_MS, function(){
+          typingAnchorLeft=null;
+          if(typingBox) typingBox.classList.remove('is-pending');
+          runTypedItem();
         });
-      });
+      }, QUESTION_LOOK_MS);
+    });
+  }
+  // 写完后：光标移到弹窗的叉上，按下再松开，弹窗关闭，然后进入下一条
+  function clickErrorClose(){
+    if(state!=='typing'){ transitionItem(); return; }
+    itemTimer=null;
+    if(!questionBox){ transitionItem(); return; }
+    var closeEl=questionBox.querySelector('.ghost-error__close');
+    var cr=closeEl.getBoundingClientRect();
+    moveGhostTo(cr.left+cr.width/2, cr.top+cr.height/2, QUESTION_MOVE_MS, function(){
+      if(cursorEl) cursorEl.classList.add('is-down');
+      scheduleType(function(){
+        if(cursorEl) cursorEl.classList.remove('is-down');
+        hideQuestion();
+        scheduleType(transitionItem,420);
+      },160);
     });
   }
 
@@ -391,29 +391,32 @@
     scheduleType(typeStep,typingDelay(typeBase));
   }
 
-  // 轮到下一条：先把当前文字像真人按退格一样逐字删掉（1+1=2 → 1+1= → 1+1 → 1+ → 1 → ...）
-  // 光标跟随文字末端，删除速度有快有慢、偶尔停顿，删空后再逐字打新的一条。
+  // 轮到下一条：像长按退格键一样把整句连贯、快速地删干净，再逐字打新的一条。
   function finishItem(){
     typeStepTimer=null;
-    itemTimer=setTimeout(transitionItem,pendingItem.isQ?QUESTION_MS:PHRASE_MS);
+    if(pendingItem.isQ && pendingItem.question && questionBox){
+      // 题目写完，短暂停留后由光标点叉关掉报错弹窗
+      itemTimer=setTimeout(clickErrorClose,1000+Math.random()*800);
+    }else{
+      itemTimer=setTimeout(transitionItem,pendingItem.isQ?QUESTION_MS:PHRASE_MS);
+    }
   }
   function transitionItem(){
     if(state!=='typing'||!typingBox) return;
     itemTimer=null;
-    hideQuestion(); hideSelectRect();
+    hideQuestion();
     pendingItem=prepareItem();
     typingBox.classList.add('is-erasing');
-    eraseStep();
+    // 先有一个“按下删除键”的短停顿，随后连续匀速快删
+    scheduleType(eraseStep,170+Math.random()*130);
   }
   function eraseStep(){
     if(state!=='typing'||!typingBox) return;
     if(typed.length){
       typed.pop();
       renderTyped();
-      var delay=85+Math.random()*95;                  // 约 85–180ms 一个字，接近真人退格
-      if(Math.random()<0.12) delay+=180+Math.random()*220;  // 偶尔停下来想一下
-      if(typed.length===1) delay+=120+Math.random()*160;    // 删到只剩一个字时略停顿
-      scheduleType(eraseStep,delay);
+      // 长按退格：间隔短且连贯（约 38–68ms），不做随机长停顿
+      scheduleType(eraseStep,38+Math.random()*30);
     }else{
       startTypedItem();
     }
@@ -439,7 +442,8 @@
     if(infoEl) infoEl.classList.remove('is-visible');
     var box=document.createElement('div');
     box.className='ghost-typing';
-    box.innerHTML='<span class="ghost-typing__text"></span><span class="ghost-typing__caret"></span>';
+    // 插入点用文本末尾的 ::after 伪元素，多行解题步骤时也能紧跟最新一个字
+    box.innerHTML='<span class="ghost-typing__text"></span>';
     document.body.appendChild(box);
     typingBox=box;
     typed=[]; typeChars=[]; typeIndex=0; pendingItem=null; typingAnchorLeft=null;
@@ -484,13 +488,16 @@
     move=null;
     centerFrom=null;
     typed=[]; typeChars=[]; typeIndex=0; pendingItem=null; typingAnchorLeft=null;
-    questionAnim=null; questionRect=null;
-    hideQuestion(); hideSelectRect(); hideCodeWindow();
+    questionAnim=null;
+    hideQuestion(); hideCodeWindow();
     if(state!=='idle'){
       clearHover(true);
-      if(cursorEl) cursorEl.classList.remove('is-typing');
+      if(cursorEl) cursorEl.classList.remove('is-typing','is-down');
       if(typingBox){ typingBox.parentNode.removeChild(typingBox); typingBox=null; }
       state='idle';
+      // 交还操控权：光标停在待机结束时的原位置，不跳、不重定位、不初始化
+      mx=rx; my=ry;
+      takeoverPending=true;
     }
     scheduleIdle();
   }
@@ -500,24 +507,26 @@
     if(state!=='idle') wake(); else scheduleIdle();
   }
 
-  document.addEventListener('mousemove',function(e){
-    mx=e.clientX; my=e.clientY;
+  // 同一事件会冒泡到 document 与 window，去重避免重复处理
+  function handleMouseMove(e){
+    if(e===lastMoveEvent) return;
+    lastMoveEvent=e;
     hasMoved=true;
     activity();
+    if(takeoverPending){
+      // 接管这一刻：光标保持待机结束时的原位置不动，鼠标只拿回操控权
+      takeoverPending=false;
+    }else{
+      // 之后才由真实鼠标驱动，沿用原有的平滑跟随手感
+      mx=e.clientX; my=e.clientY;
+    }
     if(cursorEl){
       cursorEl.classList.add('is-ready');
       cursorEl.classList.remove('is-hidden');
     }
-  },{passive:true});
-  window.addEventListener('mousemove',function(e){
-    mx=e.clientX; my=e.clientY;
-    hasMoved=true;
-    activity();
-    if(cursorEl){
-      cursorEl.classList.add('is-ready');
-      cursorEl.classList.remove('is-hidden');
-    }
-  },{passive:true});
+  }
+  document.addEventListener('mousemove',handleMouseMove,{passive:true});
+  window.addEventListener('mousemove',handleMouseMove,{passive:true});
   ['mousedown','pointerdown','keydown','wheel','touchstart','scroll'].forEach(function(ev){
     window.addEventListener(ev,activity,{passive:true});
   });

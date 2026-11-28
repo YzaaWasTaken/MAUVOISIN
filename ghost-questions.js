@@ -192,6 +192,223 @@ window.GHOST_QUESTIONS = {
         "For V2 > V1 the work is positive, as expected for expansion."
       ]
     }
+  ],
+
+  advancedCalculus: [
+    {
+      q: "Evaluate the Gaussian integral\n  I = ∫_0^∞ e^(-x^2) dx.",
+      steps: [
+        "Square the integral: I^2 = ∫_0^∞ ∫_0^∞ e^(-(x^2+y^2)) dx dy over the first quadrant.",
+        "Switch to polar coordinates: x^2 + y^2 = r^2 and dx dy = r dr dθ.",
+        "The region becomes 0 <= r < ∞ and 0 <= θ <= π/2.",
+        "I^2 = (∫_0^{π/2} dθ)(∫_0^∞ e^(-r^2) r dr) = (π/2)(1/2) = π/4.",
+        "Therefore I = sqrt(π)/2."
+      ]
+    },
+    {
+      q: "Find the Fourier series of f(x) = x on the interval (-π, π),\nextended periodically with period 2π.",
+      steps: [
+        "Since f is odd, all cosine coefficients a_n vanish and a_0 = 0.",
+        "Compute b_n = (1/π) ∫_{-π}^{π} x sin(nx) dx = (2/π) ∫_0^π x sin(nx) dx.",
+        "Integrating by parts gives ∫_0^π x sin(nx) dx = -π (-1)^n / n.",
+        "Hence b_n = 2 (-1)^(n+1) / n.",
+        "So f(x) = 2 ∑_{n>=1} (-1)^(n+1) sin(nx) / n for -π < x < π."
+      ]
+    },
+    {
+      q: "Use Stokes' theorem to evaluate ∮_C F · dr where\nF = (-y, x, z) and C is the unit circle x^2 + y^2 = 1\nin the plane z = 0, oriented counterclockwise from above.",
+      steps: [
+        "Compute curl F = (0, 0, ∂Q/∂x - ∂P/∂y) = (0, 0, 2).",
+        "By Stokes' theorem the circulation equals ∬_S curl F · n dS.",
+        "Take S as the unit disk in z = 0 with upward normal n = (0,0,1).",
+        "The integrand is curl F · n = 2 over a disk of area π.",
+        "Therefore the value of the line integral is 2π."
+      ]
+    }
+  ],
+
+  linearAlgebraAdvanced: [
+    {
+      q: "Use the Cayley-Hamilton theorem to compute A^3 for\nA = [[1, 2], [0, 3]] without direct matrix multiplication.",
+      steps: [
+        "The characteristic polynomial is det(λI - A) = (λ-1)(λ-3) = λ^2 - 4λ + 3.",
+        "Cayley-Hamilton gives A^2 - 4A + 3I = 0, so A^2 = 4A - 3I.",
+        "Multiply by A: A^3 = 4A^2 - 3A = 4(4A - 3I) - 3A = 13A - 12I.",
+        "Substitute A: 13[[1,2],[0,3]] - 12[[1,0],[0,1]].",
+        "Hence A^3 = [[1, 26], [0, 27]]."
+      ]
+    },
+    {
+      q: "A real symmetric 3 x 3 matrix A has eigenvalues 1, 2, 3.\nFind tr(A^2) and det(A), and explain why A is diagonalizable.",
+      steps: [
+        "The eigenvalues of A^2 are 1^2, 2^2, 3^2, that is 1, 4, 9.",
+        "tr(A^2) is the sum of those eigenvalues, so tr(A^2) = 14.",
+        "det(A) is the product of the eigenvalues, so det(A) = 6.",
+        "By the spectral theorem every real symmetric matrix is orthogonally diagonalizable.",
+        "Equivalently A = Q D Q^T with Q orthogonal and D = diag(1,2,3)."
+      ]
+    },
+    {
+      q: "Find the singular values of the 3 x 2 matrix\nA = [[3, 0], [0, 4], [0, 0]].",
+      steps: [
+        "Singular values are the square roots of the eigenvalues of A^T A.",
+        "Here A^T A = diag(9, 16).",
+        "Its eigenvalues are 9 and 16.",
+        "Taking square roots gives 3 and 4.",
+        "In decreasing order the singular values are σ1 = 4 and σ2 = 3."
+      ]
+    }
+  ],
+
+  realAnalysis: [
+    {
+      q: "Determine for which real p the series ∑_{n=1}^∞ 1/n^p\nconverges, and justify the boundary case p = 1.",
+      steps: [
+        "For p <= 0 the terms do not tend to zero, so the series diverges.",
+        "For p > 0 apply the integral test to f(x) = x^(-p).",
+        "The integral ∫_1^∞ x^(-p) dx converges exactly when p > 1.",
+        "At p = 1 the integral gives ln x, which diverges; this is the harmonic series.",
+        "Therefore the series converges if and only if p > 1."
+      ]
+    },
+    {
+      q: "Show that f(x) = x^2 is uniformly continuous on [0, 1]\nbut not uniformly continuous on the whole real line.",
+      steps: [
+        "On [0,1] we have |x^2 - y^2| = |x+y||x-y| <= 2|x-y|.",
+        "Given ε > 0 choose δ = ε/2; then |x-y| < δ implies |f(x)-f(y)| < ε.",
+        "A continuous function on a compact interval is uniformly continuous, confirming part one.",
+        "On R take x_n = n and y_n = n + 1/n, so |x_n - y_n| = 1/n tends to 0.",
+        "But |f(x_n) - f(y_n)| = 2 + 1/n^2 does not tend to 0, so uniform continuity fails."
+      ]
+    },
+    {
+      q: "Compute lim_{n→∞} (1 + 1/n)^n using the derivative of\nthe natural logarithm at 1.",
+      steps: [
+        "Let L = lim (1 + 1/n)^n and take logarithms.",
+        "ln L = lim n ln(1 + 1/n) = lim ln(1 + 1/n) / (1/n).",
+        "Set h = 1/n; the limit becomes lim_{h→0} ln(1+h)/h.",
+        "That limit is the derivative of ln(1+t) at t = 0, which equals 1.",
+        "Hence ln L = 1 and L = e."
+      ]
+    }
+  ],
+
+  abstractAlgebra: [
+    {
+      q: "State Lagrange's theorem and use it to prove that every\ngroup of prime order p is cyclic.",
+      steps: [
+        "Lagrange: for a finite group G and subgroup H, the order |H| divides |G|.",
+        "Let |G| = p be prime and take any non-identity element g.",
+        "The order of the cyclic subgroup generated by g divides p.",
+        "Since g is not the identity, that order is greater than 1, hence equals p.",
+        "So the subgroup is all of G and G is cyclic; any non-identity g generates it."
+      ]
+    },
+    {
+      q: "List all ideals of the ring Z/12Z and explain why the\nlist is complete.",
+      steps: [
+        "Z/12Z is a principal ideal ring; every ideal is generated by a divisor of 12.",
+        "The divisors of 12 are 1, 2, 3, 4, 6 and 12.",
+        "The ideal generated by d contains 12/d elements.",
+        "The ideals are (1), (2), (3), (4), (6) and (0) = (12).",
+        "Their sizes are 12, 6, 4, 3, 2 and 1; no other ideals exist."
+      ]
+    }
+  ],
+
+  differentialEquations: [
+    {
+      q: "Solve the initial value problem\ny'' - 3y' + 2y = 0,  y(0) = 1,  y'(0) = 0.",
+      steps: [
+        "The characteristic equation is r^2 - 3r + 2 = (r-1)(r-2) = 0.",
+        "The general solution is y = C1 e^x + C2 e^(2x).",
+        "The conditions give C1 + C2 = 1 and C1 + 2C2 = 0.",
+        "Solving yields C2 = -1 and C1 = 2.",
+        "Therefore y = 2e^x - e^(2x)."
+      ]
+    },
+    {
+      q: "Use the Laplace transform to solve\ny' + y = 1 with y(0) = 0.",
+      steps: [
+        "Let Y(s) = L{y}; transforming gives sY - y(0) + Y = 1/s.",
+        "With y(0) = 0 this becomes (s+1)Y = 1/s.",
+        "So Y = 1/(s(s+1)) = 1/s - 1/(s+1) by partial fractions.",
+        "Inverting term by term gives y = 1 - e^(-t).",
+        "Check: y(0) = 0 and y' + y = e^(-t) + 1 - e^(-t) = 1."
+      ]
+    }
+  ],
+
+  numberTheory: [
+    {
+      q: "State Fermat's little theorem and use it to compute\n3^100 mod 7.",
+      steps: [
+        "Fermat: if p is prime and p does not divide a, then a^(p-1) ≡ 1 (mod p).",
+        "Here p = 7 and a = 3, so 3^6 ≡ 1 (mod 7).",
+        "Write 100 = 6*16 + 4.",
+        "Then 3^100 ≡ (3^6)^16 * 3^4 ≡ 3^4 (mod 7).",
+        "Since 3^4 = 81 ≡ 4 (mod 7), the answer is 4."
+      ]
+    },
+    {
+      q: "Find the smallest positive integer x satisfying\nx ≡ 2 (mod 3),  x ≡ 3 (mod 5),  x ≡ 2 (mod 7).",
+      steps: [
+        "From x ≡ 2 (mod 3) and x ≡ 2 (mod 7) we get x ≡ 2 (mod 21).",
+        "Candidates below 105 are 2, 23, 44, 65 and 86.",
+        "Checking modulo 5, only 23 satisfies 23 ≡ 3 (mod 5).",
+        "The moduli are pairwise coprime, so the solution is unique modulo 105.",
+        "Therefore the smallest positive solution is x = 23."
+      ]
+    }
+  ],
+
+  advancedPhysics: [
+    {
+      q: "Write the Euler-Lagrange equation and derive the equation\nof motion for L = (1/2) m qdot^2 - (1/2) k q^2.",
+      steps: [
+        "The Euler-Lagrange equation is d/dt (∂L/∂qdot) - ∂L/∂q = 0.",
+        "Compute ∂L/∂qdot = m qdot.",
+        "Compute ∂L/∂q = -k q.",
+        "Then d/dt (m qdot) + k q = 0.",
+        "So m qddot + k q = 0, the simple harmonic oscillator."
+      ]
+    },
+    {
+      q: "Starting from Maxwell's equations in vacuum, derive the\nwave equation satisfied by the electric field E.",
+      steps: [
+        "In vacuum: div E = 0, div B = 0, curl E = -∂B/∂t, curl B = μ0ε0 ∂E/∂t.",
+        "Take the curl of Faraday's law: curl(curl E) = -∂(curl B)/∂t.",
+        "Use curl(curl E) = grad(div E) - ∇²E = -∇²E because div E = 0.",
+        "Substitute curl B to get -∇²E = -μ0ε0 ∂²E/∂t².",
+        "Hence ∇²E - (1/c²) ∂²E/∂t² = 0 with c² = 1/(μ0ε0)."
+      ]
+    }
+  ],
+
+  advancedProbability: [
+    {
+      q: "Let X be exponential with rate λ > 0. Compute\nE[X | X > t] and name the property it illustrates.",
+      steps: [
+        "By the memoryless property, X - t given X > t is again Exp(λ).",
+        "Therefore E[X | X > t] = t + E[Exp(λ)] = t + 1/λ.",
+        "To verify, P(X > t+s | X > t) = e^(-λs) is independent of t.",
+        "Integrating that conditional tail gives 1/λ for the excess.",
+        "So the conditional expectation is t + 1/λ; the property is memorylessness."
+      ]
+    }
+  ],
+
+  convexOptimization: [
+    {
+      q: "State the KKT conditions and use them to minimize\nf(x,y) = x^2 + y^2 subject to x + y >= 1.",
+      steps: [
+        "Write the constraint as g(x,y) = 1 - x - y <= 0 with multiplier μ >= 0.",
+        "Stationarity gives 2x - μ = 0 and 2y - μ = 0, so x = y = μ/2.",
+        "Complementary slackness requires μ(1 - x - y) = 0.",
+        "If μ = 0 then x = y = 0 violates the constraint, so μ > 0 and x + y = 1.",
+        "Hence x = y = 1/2 and the minimum value is f = 1/2."
+      ]
+    }
   ]
 };
 
