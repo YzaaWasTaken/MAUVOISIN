@@ -634,21 +634,7 @@ function renderBranches(){
     const count = APP.sheets.filter(s => s.branchId === b.id).length;
     el.dataset.cursorTitle = b.name;
     el.innerHTML = `<span class="about-branch__name">${esc(b.name)}</span><span class="about-branch__count">${count}</span>`;
-    
-    const rename = document.createElement('span');
-    rename.className = 'about-branch__rename';
-    rename.textContent = '✎';
-    rename.title = 'RENAME';
-    rename.onclick = (e) => { e.stopPropagation(); renameBranch(b.id); };
-    el.appendChild(rename);
-
-    const del = document.createElement('span');
-    del.className = 'about-branch__del';
-    del.textContent = '×';
-    del.title = 'DELETE';
-    del.onclick = (e) => { e.stopPropagation(); deleteBranch(b.id); };
-    el.appendChild(del);
-
+    /* 部署版只读：不生成重命名 / 删除控件 */
     el.onclick = () => selectBranch(b.id);
     list.appendChild(el);
   });
@@ -693,6 +679,18 @@ function selectBranch(id){
   const inp = document.getElementById('aboutSearch');
   if(inp) inp.value = '';
   renderAbout();
+}
+
+/* 手机端：沿用桌面坐标体系，仅按比例映射显示，保证可拖动且布局不丢。
+   逻辑坐标仍存 s.x/s.y（与桌面一致），屏幕位移 = 逻辑位移 * scale。 */
+function deskScale(){
+  if(!isMobileLayout()) return 1;
+  return APP._deskScale || 0.4;
+}
+function setSheetTransform(el, x, y, rot){
+  const k = deskScale();
+  el.dataset.x = x; el.dataset.y = y;
+  el.style.transform = `translate(${x * k}px, ${y * k}px) rotate(${rot || 0}deg)`;
 }
 
 function computeSheetDim(s, item){
@@ -773,6 +771,24 @@ function renderSheets(){
   // 按照自然层级排序，让后摸过的压在先摸过的上面
   sheets.sort((a,b) => (a.z||0) - (b.z||0));
 
+  // 手机端按桌面坐标的范围自适应缩放，本身仍可自由拖动
+  if(isMobileLayout()){
+    const deskW = desk.clientWidth || 390;
+    let maxX = 600, maxY = 700;
+    sheets.forEach(s => {
+      const item = s.isArchive
+        ? (APP.aboutMedia.find(it => it.id === (s.pages || [])[s.pageIndex || 0]) || null)
+        : (s.isSticky ? null : APP.aboutMedia.find(it => it.id === s.itemId));
+      const d = computeSheetDim(s, item);
+      maxX = Math.max(maxX, (s.x || 0) + d.w);
+      maxY = Math.max(maxY, (s.y || 0) + d.h);
+    });
+    const deskH = desk.clientHeight || window.innerHeight * 0.7;
+    APP._deskScale = Math.max(0.22, Math.min(1, (deskW - 24) / maxX, (deskH - 24) / maxY));
+  } else {
+    APP._deskScale = 1;
+  }
+
   sheets.forEach((s, i) => {
     const item = s.isArchive
       ? (APP.aboutMedia.find(it => it.id === (s.pages || [])[s.pageIndex || 0]) || null)
@@ -787,24 +803,16 @@ function renderSheets(){
     const rot = s.rot !== undefined ? s.rot : ((hashCode(s.id) % 14) - 7);
     const x = s.x !== undefined ? s.x : (60 + (i * 45) % 360);
     const y = s.y !== undefined ? s.y : (60 + (i * 35) % 240);
-    const mobile = isMobileLayout();
-
     const el = document.createElement('div');
     el.className = 'sheet' + (s.isSticky ? ' is-sticky' : '') + (matches ? '' : ' is-filtered-out');
     el.dataset.id = s.id;
     el.dataset.cursorTitle = s.isSticky ? (s.title || 'STICKY NOTE') : (item.title || '');
     el.style.zIndex = s.z || (i + 1);
-    if(mobile){
-      // 手机/触屏：卡片流布局，保留原纸张比例但不写死桌面坐标
-      el.classList.add('sheet--mobile');
-      el.style.setProperty('--sheet-ratio', dim.w + ' / ' + dim.h);
-    } else {
-      el.style.width = dim.w + 'px';
-      el.style.height = dim.h + 'px';
-      el.dataset.x = x;
-      el.dataset.y = y;
-      el.style.transform = `translate(${x}px,${y}px) rotate(${rot}deg)`;
-    }
+    const k = deskScale();
+    const drawW = Math.round(dim.w * k), drawH = Math.round(dim.h * k);
+    el.style.width = drawW + 'px';
+    el.style.height = drawH + 'px';
+    setSheetTransform(el, x, y, rot);
 
     const inner = document.createElement('div');
     inner.className = 'sheet__inner' + (s.isSticky ? '' : ' is-media');
@@ -844,16 +852,9 @@ function renderSheets(){
     `;
     el.appendChild(bar);
 
-    /* 部署版只读：装订按钮已移除，装订关系完全由编辑版保存后同步显示 */
-    if(mobile){
-      // 卡片流不需要物理拖拽；轻点直接打开预览
-      if(matches) el.addEventListener('click', (e) => {
-        if(e.target.closest('.sheet__quick-bar')) return;
-        handleSheetClick(el, s);
-      });
-    } else if(matches) {
-      makeDraggable(el, s);
-    }
+    /* 部署版只读：装订按钮已移除，装订关系完全由编辑版保存后同步显示。
+       手机与桌面一样可自由拖动（Pointer Events 同时支持鼠标与触摸）。 */
+    if(matches) makeDraggable(el, s);
     desk.appendChild(el);
   });
 
@@ -899,7 +900,8 @@ function focusSheet(sheetId){
   el.classList.add('is-focused');
   el.style.width = targetW + 'px';
   el.style.height = targetH + 'px';
-  // 摆正呈现
+  // 摆正呈现（聚焦在手机端按屏幕像素直接居中，不再乘桌面缩放）
+  el.dataset.x = targetX; el.dataset.y = targetY;
   el.style.transform = `translate(${targetX}px, ${targetY}px) rotate(0deg)`;
 }
 
@@ -913,9 +915,10 @@ function unfocusAllSheets(){
       if(s){
         const item = s.isSticky ? null : APP.aboutMedia.find(it => it.id === s.itemId);
         const dim = computeSheetDim(s, item);
-        dom.style.width = dim.w + 'px';
-        dom.style.height = dim.h + 'px';
-        dom.style.transform = `translate(${s.x || 0}px, ${s.y || 0}px) rotate(${s.rot || 0}deg)`;
+        const k = deskScale();
+        dom.style.width = Math.round(dim.w * k) + 'px';
+        dom.style.height = Math.round(dim.h * k) + 'px';
+        setSheetTransform(dom, s.x || 0, s.y || 0, s.rot);
         dom.style.zIndex = s.z || 10;
       }
     }
@@ -980,11 +983,7 @@ function moveBoundDescendants(sheet, baseX, baseY, movingSet){
     child.__liveX = child.x;
     child.__liveY = child.y;
     const ce = document.querySelector(`.sheet[data-id="${child.id}"]`);
-    if(ce){
-      ce.dataset.x = child.x;
-      ce.dataset.y = child.y;
-      ce.style.transform = `translate(${child.x}px, ${child.y}px) rotate(${child.rot || 0}deg)`;
-    }
+    if(ce) setSheetTransform(ce, child.x, child.y, child.rot);
   });
   bindDescendants(sheet.id).forEach(c => { delete c.__liveX; delete c.__liveY; });
 }
@@ -1060,10 +1059,11 @@ function initDragHandlers(){
     });
   }
 
-  document.addEventListener('mousemove', e => {
+  document.addEventListener('pointermove', e => {
     if(!DESK_PHYSICS.active || !DESK_PHYSICS.el) return;
-    const dx = e.clientX - DESK_PHYSICS.startX;
-    const dy = e.clientY - DESK_PHYSICS.startY;
+    const k = deskScale();
+    const dx = (e.clientX - DESK_PHYSICS.startX) / k;
+    const dy = (e.clientY - DESK_PHYSICS.startY) / k;
 
     if(Math.hypot(dx, dy) > 4){
       DESK_PHYSICS.hasMoved = true;
@@ -1084,17 +1084,13 @@ function initDragHandlers(){
     root.__liveX = curRootX;
     root.__liveY = curRootY;
     const rootEl = document.querySelector(`.sheet[data-id="${root.id}"]`);
-    if(rootEl){
-      rootEl.dataset.x = curRootX;
-      rootEl.dataset.y = curRootY;
-      rootEl.style.transform = `translate(${curRootX}px, ${curRootY}px) rotate(${root.rot || 0}deg)`;
-    }
+    if(rootEl) setSheetTransform(rootEl, curRootX, curRootY, root.rot);
 
     // 子级（含被抓住的那张）位置由递归统一写入，同帧到位，相对偏移不变
     moveBoundDescendants(root, curRootX, curRootY, DESK_PHYSICS.group);
   });
 
-  document.addEventListener('mouseup', async () => {
+  document.addEventListener('pointerup', async () => {
     if(!DESK_PHYSICS.active) return;
     DESK_PHYSICS.active = false;
 
@@ -1147,11 +1143,13 @@ function bringSheetToFront(el, sheet){
 }
 
 function makeDraggable(el, sheet){
-  el.addEventListener('mousedown', (e) => {
+  el.addEventListener('pointerdown', (e) => {
     // 聚焦状态下或者点击控制按钮不进行自由拖拽
     if(el.classList.contains('is-focused')) return;
     if(e.target.closest('.sheet__quick-bar')) return;
-    if(e.button !== 0) return;
+    if(e.pointerType === 'mouse' && e.button !== 0) return;
+    if(e.pointerType !== 'mouse') e.preventDefault(); // 触屏禁止页面滚动
+    try { el.setPointerCapture(e.pointerId); } catch(_){}
 
     // 抓起音效：按纸张类型区分（图片 / 档案 / 便利贴）
     if(window.SFX) SFX.pickSheet(sheet);
@@ -2011,7 +2009,7 @@ function filterSheets(){
    ============================================================ */
 function renderArticles(){
   if(!APP.activeArticleFolder && APP.articleFolders.length > 0){
-    APP.activeArticleFolder = APP.articleFolders[0].id;
+    APP.activeArticleFolder = orderedFolders()[0].id;
   }
 
   renderArticleFolders();
@@ -2022,28 +2020,24 @@ function renderArticles(){
   }
 }
 
+function orderedFolders(){
+  return APP.articleFolders.slice().sort((a,b) => (a.order||0) - (b.order||0));
+}
+function orderedDocs(folderId){
+  return APP.articles.filter(a => a.folderId === folderId)
+    .sort((a,b) => (a.order||0) - (b.order||0));
+}
+
 function renderArticleFolders(){
   const list = document.getElementById('articleFolderList');
   list.innerHTML = '';
-  APP.articleFolders.forEach(f => {
+  orderedFolders().forEach(f => {
     const el = document.createElement('div');
     el.className = 'article-folder' + (APP.activeArticleFolder===f.id ? ' is-active' : '');
     const count = APP.articles.filter(a => a.folderId === f.id).length;
     el.dataset.cursorTitle = f.name;
     el.innerHTML = `<span class="article-folder__name">${esc(f.name)}</span><span class="article-folder__count">${count}</span>`;
-    
-    const rename = document.createElement('span');
-    rename.className = 'article-folder__rename';
-    rename.textContent = '✎';
-    rename.onclick = (e) => { e.stopPropagation(); renameArticleFolder(f.id); };
-    el.appendChild(rename);
-
-    const del = document.createElement('span');
-    del.className = 'article-folder__del';
-    del.textContent = '×';
-    del.onclick = (e) => { e.stopPropagation(); deleteArticleFolder(f.id); };
-    el.appendChild(del);
-
+    /* 部署版只读：不生成重命名 / 删除控件 */
     el.onclick = () => selectArticleFolder(f.id);
     list.appendChild(el);
   });
@@ -2143,7 +2137,7 @@ function initReaderReveal(articleId){
 function renderArticleList(){
   const content = document.getElementById('articlesContent');
   const folder = APP.articleFolders.find(f => f.id === APP.activeArticleFolder);
-  const docs = APP.articles.filter(a => a.folderId === APP.activeArticleFolder).sort((a,b) => (b.updated||0) - (a.updated||0));
+  const docs = orderedDocs(APP.activeArticleFolder);
 
   let html = '<div class="articles-list">';
   html += '<div class="articles-list__header">';
@@ -2842,7 +2836,7 @@ async function init(){
   applyTheme();
 
   if(APP.branches.length > 0) APP.activeBranch = APP.branches[0].id;
-  if(APP.articleFolders.length > 0) APP.activeArticleFolder = APP.articleFolders[0].id;
+  if(APP.articleFolders.length > 0) APP.activeArticleFolder = orderedFolders()[0].id;
 
   computeUnit();
   renderProjects();
