@@ -409,6 +409,98 @@ window.GHOST_QUESTIONS = {
         "Hence x = y = 1/2 and the minimum value is f = 1/2."
       ]
     }
+  ],
+  mixedHard: [
+    {
+      q: "Evaluate the contour integral of dz/(z^2 + 1) over the circle |z| = 2 taken counterclockwise.",
+      steps: [
+        "Factor the denominator: z^2 + 1 = (z - i)(z + i).",
+        "Both simple poles i and -i lie inside the circle.",
+        "Residue at i is 1/(2i), and at -i is -1/(2i).",
+        "The residues cancel, so the integral equals 0."
+      ]
+    },
+    {
+      q: "Prove that a simple graph on n vertices with more than (n-1)(n-2)/2 edges must be connected.",
+      steps: [
+        "Suppose the graph is disconnected with components of sizes k and n-k.",
+        "The maximum number of edges is C(k,2) + C(n-k,2).",
+        "This sum is largest when one component has a single vertex, giving C(n-1,2).",
+        "Since C(n-1,2) = (n-1)(n-2)/2, the hypothesis is contradicted."
+      ]
+    },
+    {
+      q: "State the order of convergence of Newton's method at a simple root and justify it.",
+      steps: [
+        "Let e_n = x_n - r with f(r) = 0 and f'(r) != 0.",
+        "Taylor expansion gives 0 = f(r) = f(x_n) - e_n f'(x_n) + O(e_n^2).",
+        "Substituting into x_{n+1} = x_n - f(x_n)/f'(x_n) yields e_{n+1} = O(e_n^2).",
+        "Hence convergence is quadratic in a neighbourhood of a simple root."
+      ]
+    },
+    {
+      q: "Prove that the continuous image of a compact topological space is compact.",
+      steps: [
+        "Let f: X -> Y be continuous and X compact, and take an open cover {U_a} of f(X).",
+        "Each preimage f^{-1}(U_a) is open in X by continuity.",
+        "These preimages cover X, so finitely many of them cover X.",
+        "The corresponding finite subcollection of {U_a} covers f(X)."
+      ]
+    },
+    {
+      q: "State the Hahn-Banach extension theorem for a bounded linear functional on a normed space.",
+      steps: [
+        "Let p be a sublinear functional on a real vector space V.",
+        "If f is linear on a subspace M with f(x) <= p(x) on M,",
+        "then f extends to a linear F on V with F(x) <= p(x) for all x.",
+        "Taking p(x) = ||f|| ||x|| preserves the norm of the extension."
+      ]
+    },
+    {
+      q: "Find the maximum likelihood estimator of lambda for an exponential sample X_1,...,X_n.",
+      steps: [
+        "The joint density is lambda^n exp(-lambda * sum X_i) for lambda > 0.",
+        "The log-likelihood is n log lambda - lambda * sum X_i.",
+        "Differentiating gives n/lambda - sum X_i = 0.",
+        "Hence lambda_hat = n / sum X_i = 1 / Xbar."
+      ]
+    },
+    {
+      q: "Derive the formula for the number of derangements of n distinct objects.",
+      steps: [
+        "Let A_i be the events that element i stays in its original position.",
+        "By inclusion-exclusion, D_n = n! - C(n,1)(n-1)! + C(n,2)(n-2)! - ...",
+        "Therefore D_n = n! * sum_{k=0}^{n} (-1)^k / k!.",
+        "This is the nearest integer to n!/e."
+      ]
+    },
+    {
+      q: "Compute the Gaussian curvature of the unit sphere with the standard metric.",
+      steps: [
+        "Parametrize by (theta, phi) with theta in (0, pi).",
+        "The first fundamental form is ds^2 = dtheta^2 + sin^2(theta) dphi^2.",
+        "With E = 1, F = 0, G = sin^2(theta), the Brioschi formula gives K = 1.",
+        "More geometrically, both principal curvatures equal 1, so K = 1."
+      ]
+    },
+    {
+      q: "Solve the heat equation u_t = k u_xx on 0 < x < L with u(0,t) = u(L,t) = 0.",
+      steps: [
+        "Separate variables with u(x,t) = X(x)T(t) to get X''/X = T'/(kT) = -lambda.",
+        "The boundary conditions force X(0) = X(L) = 0, so lambda_m = (m*pi/L)^2.",
+        "Thus X_m(x) = sin(m*pi*x/L) and T_m(t) = exp(-k*lambda_m*t).",
+        "The solution is the series sum_m b_m sin(m*pi*x/L) exp(-k*lambda_m*t)."
+      ]
+    },
+    {
+      q: "Prove that there are infinitely many primes congruent to 3 modulo 4.",
+      steps: [
+        "Suppose p_1,...,p_m are all such primes and let N = 4 p_1...p_m - 1.",
+        "Then N is congruent to 3 modulo 4 and is not divisible by any p_i.",
+        "Every odd prime divisor of N is 1 or 3 modulo 4.",
+        "If all were 1 modulo 4 then N would be 1 modulo 4, so some divisor is 3 modulo 4, a contradiction."
+      ]
+    }
   ]
 };
 

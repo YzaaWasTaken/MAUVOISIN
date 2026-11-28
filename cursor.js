@@ -1,5 +1,7 @@
 (function(){
   "use strict";
+  // 版本标记：用于确认浏览器加载的是最新脚本，而不是缓存的旧文件
+  window.__GHOST_VERSION = '20261129.5';
   var mx=0,my=0,rx=0,ry=0,cursorEl,infoEl,hasMoved=false;
 
   // 待机：静止 2 分钟开始漫游（首次必现、之后 40% 概率弹源代码浮窗）；
@@ -22,7 +24,9 @@
   var move=null, pauseUntil=0, lastHoverEl=null, typingBox=null, lastText='';
   var centerFrom=null, centerStart=0, codeWin=null, typingAnchorLeft=null;
   var questionBox=null, questionAnim=null;
-  var takeoverPending=false, lastMoveEvent=null;
+  // 鼠标接管：接管瞬间光标原地冻结，之后按真实鼠标的位移量驱动并缓慢收敛
+  var takeoverPending=false, takeoverActive=false, lastMoveEvent=null;
+  var takeoverAnchorX=0, takeoverAnchorY=0, takeoverMouseX=0, takeoverMouseY=0, takeoverStart=0;
   // 首次进入对应阶段时保证展示一次，之后仍按 40% / 30% 概率抽取
   var firstCodePending=true, firstQuestionPending=true;
   // 模拟输入的当前状态：逐字删除旧句 → 逐字打新句，偶尔打错后回退重打
@@ -497,7 +501,7 @@
       state='idle';
       // 交还操控权：光标停在待机结束时的原位置，不跳、不重定位、不初始化
       mx=rx; my=ry;
-      takeoverPending=true;
+      takeoverPending=true; takeoverActive=false;
     }
     scheduleIdle();
   }
@@ -514,10 +518,24 @@
     hasMoved=true;
     activity();
     if(takeoverPending){
-      // 接管这一刻：光标保持待机结束时的原位置不动，鼠标只拿回操控权
-      takeoverPending=false;
+      // 接管这一刻：光标原地冻结，只记下鼠标基准点，不跳到鼠标坐标
+      takeoverPending=false; takeoverActive=true;
+      takeoverAnchorX=rx; takeoverAnchorY=ry;
+      takeoverMouseX=e.clientX; takeoverMouseY=e.clientY;
+      takeoverStart=performance.now();
+      mx=rx; my=ry;
+    }else if(takeoverActive){
+      // 人已接管：光标从原地按真实鼠标位移移动，再缓慢收敛到真实坐标，
+      // 所以接管瞬间绝不会突然出现在鼠标位置，也不会飞回屏幕中间。
+      var dx=e.clientX-takeoverMouseX, dy=e.clientY-takeoverMouseY;
+      takeoverMouseX=e.clientX; takeoverMouseY=e.clientY;
+      mx+=dx; my+=dy;
+      var k=Math.min(0.1,(performance.now()-takeoverStart)/1400*0.1);
+      mx+=(e.clientX-mx)*k; my+=(e.clientY-my)*k;
+      if(Math.abs(mx-e.clientX)<2 && Math.abs(my-e.clientY)<2){
+        takeoverActive=false; mx=e.clientX; my=e.clientY;
+      }
     }else{
-      // 之后才由真实鼠标驱动，沿用原有的平滑跟随手感
       mx=e.clientX; my=e.clientY;
     }
     if(cursorEl){
