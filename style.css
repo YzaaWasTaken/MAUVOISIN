@@ -231,7 +231,7 @@ img,video{-webkit-user-drag:none;user-select:none}
   position:absolute;
   cursor:grab;
   will-change:transform,box-shadow,width,height;
-  transition:transform .4s var(--ease),box-shadow .3s var(--ease),opacity .3s var(--ease);
+  transition:transform .4s var(--ease),box-shadow .3s var(--ease),opacity .3s var(--ease),width .4s var(--ease),height .4s var(--ease);
   user-select:none;
   touch-action:none;
 }
@@ -326,9 +326,11 @@ img,video{-webkit-user-drag:none;user-select:none}
 /* 桌面内原地聚焦放大（Focus View） */
 .sheet.is-focused{
   cursor:default;
-  transition:transform .5s var(--ease-expo),width .5s var(--ease-expo),height .5s var(--ease-expo)!important;
+  transition:transform .45s var(--ease-expo),width .45s var(--ease-expo),height .45s var(--ease-expo)!important;
   z-index:99999!important;
 }
+/* 缩放/平移时彻底关闭过渡，保证滚轮与手势跟手不卡顿 */
+.sheet.is-focused.is-zooming{transition:none!important}
 .sheet.is-focused .sheet__inner{
   box-shadow:0 30px 80px rgba(0,0,0,.9),0 10px 30px rgba(0,0,0,.6);
 }
@@ -382,12 +384,21 @@ img,video{-webkit-user-drag:none;user-select:none}
 
 /* 档案多页查看器 */
 .archive-viewer{position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;flex-direction:column;background:rgba(0,0,0,.94);gap:12px}
-.archive-viewer.is-open{display:flex}
+.archive-viewer.is-open,.archive-viewer.is-closing{display:flex}
+/* 与 sheet 聚焦一致的丝滑动画：遮罩淡入、图片从下方放大浮现 */
+.archive-viewer.is-open{animation:archiveVeilIn .34s var(--ease-expo) both}
+.archive-viewer.is-closing{animation:archiveVeilOut .3s var(--ease-expo) both}
+@keyframes archiveVeilIn{from{opacity:0}to{opacity:1}}
+@keyframes archiveVeilOut{from{opacity:1}to{opacity:0}}
 .archive-viewer img{max-width:92vw;max-height:82vh;object-fit:contain;background:transparent;box-shadow:0 20px 60px rgba(0,0,0,.8)}
+.archive-viewer img.is-focusing{animation:archiveFocusIn .45s var(--ease-expo) both}
+@keyframes archiveFocusIn{from{opacity:0;transform:translateY(28px) scale(.9)}to{opacity:1;transform:translateY(0) scale(1)}}
 .archive-viewer__bar{display:flex;align-items:center;gap:10px;color:var(--fg);font-family:var(--mono);font-size:11px;letter-spacing:.1em}
 .archive-viewer__bar button{font-family:var(--mono);font-size:16px;line-height:1;min-width:36px;height:30px;background:var(--surface);color:var(--fg);border:1px solid var(--line-2);cursor:pointer}
 .archive-viewer__bar button:disabled{opacity:.28;cursor:default}
-.archive-viewer__hint{font-family:var(--mono);font-size:9px;color:var(--fg-dim);letter-spacing:.08em}
+/* 档案注释：悬停显示、查看器下方展示 */
+.archive-viewer__note{max-width:min(92vw,760px);max-height:22vh;overflow-y:auto;font-family:var(--mono);font-size:11px;letter-spacing:.08em;line-height:1.7;color:var(--fg-dim);text-align:center;white-space:pre-wrap}
+.archive-viewer__note:empty{display:none}
 
 /* 便利贴纸张风格 */
 .sticky-note{padding:16px;height:100%;display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden}
@@ -727,7 +738,7 @@ textarea.field__input{resize:vertical;min-height:60px;line-height:1.5}
   .sheet{touch-action:none;cursor:grab}
   .sheet.is-dragging{cursor:grabbing}
   .archive-viewer img{max-width:96vw;max-height:76vh}
-  .archive-viewer__hint{display:none}
+  .archive-viewer__note{font-size:10px;max-width:94vw}
 }
 
 [data-cursor-title]{cursor:none}

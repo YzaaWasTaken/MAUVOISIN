@@ -16,6 +16,7 @@
     'openCreateSticky', 'openStickyEditor', 'saveSticky', 'toggleScribble',
     'setScribbleColor', 'setScribbleSize', 'clearScribble', 'deleteSheet',
     'toggleBind', 'openArchiveUpload', 'confirmArchiveUpload',
+    'editArchiveNote', 'saveArchiveNote', 'archiveViewerMove',
     'openSheetEditor', 'saveSheet', 'addArticleFolder', 'renameArticleFolder',
     'deleteArticleFolder', 'createArticle', 'deleteArticle', 'toggleArticleLock',
     'saveArticle', 'execEditor', 'setArticleFont', 'updateTOC'

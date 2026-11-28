@@ -1,6 +1,20 @@
 (function(){
 "use strict";
 
+/* 固定浏览器页面缩放：屏蔽 Chrome 的 ctrl+滚轮 / 触控板捏合、Safari gesture 事件、
+   以及 Ctrl/⌘ + +/-/0 快捷键，缩放手势只作用于聚焦图片，不把整个网站放大缩小 */
+(function lockBrowserZoom(){
+  window.addEventListener('wheel', e => {
+    if(e.ctrlKey || e.metaKey) e.preventDefault();
+  }, {passive:false});
+  ['gesturestart','gesturechange','gestureend'].forEach(type => {
+    window.addEventListener(type, e => e.preventDefault(), {passive:false});
+  });
+  window.addEventListener('keydown', e => {
+    if((e.ctrlKey || e.metaKey) && ['=','+','-','_','0'].includes(e.key)) e.preventDefault();
+  });
+})();
+
 const THEME_KEY = 'mauvoisin_theme_v2';
 const CONTACT_KEY = 'mauvoisin_contact_v2';
 // Deploy version: no IndexedDB, loads from data.json
@@ -16,6 +30,7 @@ const APP = {
 };
 const BIND_CAND = {};   // 装订候选（仅本次会话，不落库）
 let ARCHIVE_VIEW_ID = null;
+let ARCHIVE_CLOSE_TIMER = null;
 const MOBILE_QUERY = '(max-width: 768px), (pointer: coarse)';
 const mobileMQ = window.matchMedia ? window.matchMedia(MOBILE_QUERY) : null;
 function isMobileLayout(){ return mobileMQ ? mobileMQ.matches : window.innerWidth <= 768; }
@@ -806,7 +821,9 @@ function renderSheets(){
     const el = document.createElement('div');
     el.className = 'sheet' + (s.isSticky ? ' is-sticky' : '') + (matches ? '' : ' is-filtered-out');
     el.dataset.id = s.id;
-    el.dataset.cursorTitle = s.isSticky ? (s.title || 'STICKY NOTE') : (item.title || '');
+    // 档案叠悬停显示注释，不再显示文件名
+    el.dataset.cursorTitle = s.isArchive ? (s.note || item.title || '')
+      : (s.isSticky ? (s.title || 'STICKY NOTE') : (item.title || ''));
     el.style.zIndex = s.z || (i + 1);
     const k = deskScale();
     const drawW = Math.round(dim.w * k), drawH = Math.round(dim.h * k);
@@ -865,52 +882,99 @@ function renderSheets(){
   APP.deskMaxZ = maxZ;
 }
 
+/* 聚焦查看缩放：纯视觉，不写数据。用 transform scale 即时渲染，滚轮/触控板/触屏双指手势缩放，无按钮 */
+// 聚焦缩放安全边距：由 40px 缩到 1/10 = 4px。它只是"绝不越过屏幕"的保险下限，
+// 真正的放大上限由图片自身宽高比与桌面可视区共同决定（不同图片可放大程度不同）。
+const FOCUS_SAFE_MARGIN = 4;
+
+const FOCUS_VIEW = {
+  el:null, baseW:0, baseH:0, scale:1, x:0, y:0,
+  pointers:new Map(), pinchDist:0, pinchScale:1, panLast:null,
+  downX:0, downY:0, moved:false,
+  zoomable:false, maxScale:1   // 便签/档案聚焦不可缩放；上限由桌面可视区决定
+};
+
+function applyFocusView(instant){
+  const f = FOCUS_VIEW;
+  if(!f.el) return;
+  // 缩放/平移时关掉过渡，保证跟手不卡顿；进入聚焦时才用过渡
+  f.el.classList.toggle('is-zooming', !!instant);
+  // 平移钳制：图片缩放后的可视边界始终留在桌面安全区内
+  const desk = document.getElementById('aboutDesk');
+  if(desk){
+    const dw = desk.clientWidth, dh = desk.clientHeight;
+    const halfW = f.baseW * f.scale / 2, halfH = f.baseH * f.scale / 2;
+    const cx = Math.max(FOCUS_SAFE_MARGIN + halfW, Math.min(dw - FOCUS_SAFE_MARGIN - halfW, f.x + f.baseW / 2));
+    const cy = Math.max(FOCUS_SAFE_MARGIN + halfH, Math.min(dh - FOCUS_SAFE_MARGIN - halfH, f.y + f.baseH / 2));
+    f.x = cx - f.baseW / 2;
+    f.y = cy - f.baseH / 2;
+  }
+  f.el.style.transform = `translate(${f.x}px, ${f.y}px) rotate(0deg) scale(${f.scale})`;
+}
+
+// 以图片自身中心为锚点缩放：CSS transform-origin 默认 50% 50%，只改 scale 即围绕中心向四周放大
+function focusZoomAt(factor){
+  const f = FOCUS_VIEW;
+  if(!f.el || !f.zoomable) return;   // 便签/档案聚焦不可缩放
+  // 最小=聚焦初始摆放尺寸(scale 1)，最大=桌面安全区内可容纳的尺寸
+  f.scale = Math.max(1, Math.min(f.maxScale, f.scale * factor));
+  applyFocusView(true);
+}
+
 // 聚焦拉近（在桌面上方平滑浮现并放大居中，不跳出桌面）
 function focusSheet(sheetId){
   const el = document.querySelector(`.sheet[data-id="${sheetId}"]`);
   const s = APP.sheets.find(x => x.id === sheetId);
   if(!el || !s) return;
 
-  // 先解除之前可能已聚焦的纸张
   unfocusAllSheets();
 
-  // 其他纸张退后微暗
   document.querySelectorAll('.sheet').forEach(dom => {
     if(dom !== el) dom.classList.add('is-dimmed');
   });
 
   const desk = document.getElementById('aboutDesk');
   const dw = desk.clientWidth, dh = desk.clientHeight;
-  let targetW, targetH;
-  if(s.isSticky){
-    // 便利贴：沿用摆放时的宽高比，只等比放大 + 摆正，不拉伸变形
-    const dim = computeSheetDim(s, null);
-    const maxSide = Math.min(560, dw - 80, dh - 80);
-    const k = maxSide / Math.max(dim.w, dim.h);
-    targetW = Math.round(dim.w * k);
-    targetH = Math.round(dim.h * k);
-  } else {
-    targetW = Math.min(560, dw - 80);
-    targetH = Math.min(700, dh - 80);
-  }
+  // 聚焦初始尺寸按"图片本体"的真实宽高比来定，避免把固定 560×700 空白盒子当成图片
+  const item = s.isSticky ? null
+    : (s.isArchive ? (APP.aboutMedia.find(it => it.id === (s.pages || [])[s.pageIndex || 0]) || null)
+                   : (APP.aboutMedia.find(it => it.id === s.itemId) || null));
+  const dim = computeSheetDim(s, item);
+  const ar = dim.w / dim.h;                       // 图片本体宽高比（含比例模式 cover 的框）
+  const boxW = Math.min(560, dw - FOCUS_SAFE_MARGIN * 2);
+  const boxH = Math.min(700, dh - FOCUS_SAFE_MARGIN * 2);
+  let baseW, baseH;
+  if(boxW / boxH > ar){ baseH = boxH; baseW = Math.round(boxH * ar); }
+  else { baseW = boxW; baseH = Math.round(boxW / ar); }
+  baseW = Math.max(1, baseW); baseH = Math.max(1, baseH);
 
-  const targetX = (dw - targetW) / 2;
-  const targetY = (dh - targetH) / 2;
+  const x = (dw - baseW) / 2;
+  const y = (dh - baseH) / 2;
 
   el.classList.add('is-focused');
-  el.style.width = targetW + 'px';
-  el.style.height = targetH + 'px';
-  // 摆正呈现（聚焦在手机端按屏幕像素直接居中，不再乘桌面缩放）
-  el.dataset.x = targetX; el.dataset.y = targetY;
-  el.style.transform = `translate(${targetX}px, ${targetY}px) rotate(0deg)`;
+  el.dataset.x = x; el.dataset.y = y;
+  el.style.width = baseW + 'px';
+  el.style.height = baseH + 'px';
+  Object.assign(FOCUS_VIEW, {
+    el, baseW, baseH, scale:1, x, y, pointers:new Map(), pinchDist:0, panLast:null,
+    zoomable: !s.isSticky && !s.isArchive,
+    // 上限：图片本体放大到桌面可视区内可容纳的最大尺寸（四周仅留 FOCUS_SAFE_MARGIN 保险边距）
+    maxScale: Math.max(1, Math.min((dw - FOCUS_SAFE_MARGIN * 2) / baseW, (dh - FOCUS_SAFE_MARGIN * 2) / baseH))
+  });
+  applyFocusView(false);  // 进入时用过渡平滑浮现
 }
 
-// 解除所有聚焦状态，平滑归位至桌面原坐标与角度
+// 解除聚焦：还原桌面原坐标与角度
 function unfocusAllSheets(){
+  FOCUS_VIEW.el = null;
+  FOCUS_VIEW.pointers.clear();
+  FOCUS_VIEW.pinchDist = 0;
+  FOCUS_VIEW.panLast = null;
+  FOCUS_VIEW.moved = false;
   document.querySelectorAll('.sheet').forEach(dom => {
     dom.classList.remove('is-dimmed');
     if(dom.classList.contains('is-focused')){
-      dom.classList.remove('is-focused');
+      dom.classList.remove('is-focused', 'is-zooming');
       const s = APP.sheets.find(x => x.id === dom.dataset.id);
       if(s){
         const item = s.isSticky ? null : APP.aboutMedia.find(it => it.id === s.itemId);
@@ -1057,7 +1121,79 @@ function initDragHandlers(){
         unfocusAllSheets();
       }
     });
+    // 聚焦态缩放：鼠标滚轮 + Mac 触控板双指捏合/滑动都走 wheel
+    desk.addEventListener('wheel', (e) => {
+      if(!FOCUS_VIEW.el || !FOCUS_VIEW.zoomable) return;   // 便签/档案不响应滚轮缩放
+      e.preventDefault();
+      // 触控板捏合 ctrlKey=true 时 deltaY 很小，需要更灵敏的系数
+      const unit = e.deltaMode === 1 ? 16 : (e.deltaMode === 2 ? desk.clientHeight : 1);
+      const d = e.deltaY * unit;
+      // 触控板捏合/双指滑动的 delta 很小，用更高灵敏度；鼠标滚轮 delta 大，用常规灵敏度
+      const sens = (e.ctrlKey || Math.abs(d) < 40) ? 0.012 : 0.003;
+      const factor = Math.exp(-d * sens);
+      focusZoomAt(factor);
+    }, {passive:false});
   }
+
+  // 聚焦态手势：单击（含点空白）退出 + 单指/鼠标拖动平移 + 双指捏合围绕中心缩放
+  document.addEventListener('pointerdown', (e) => {
+    if(!FOCUS_VIEW.el || !FOCUS_VIEW.el.classList.contains('is-focused')) return;
+    if(e.pointerType === 'mouse' && e.button !== 0) return;
+    if(e.target && e.target.closest && e.target.closest('.sheet__quick-bar')) return;
+    FOCUS_VIEW.downX = e.clientX; FOCUS_VIEW.downY = e.clientY;
+    FOCUS_VIEW.moved = false;
+    FOCUS_VIEW.pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    if(FOCUS_VIEW.pointers.size === 1){
+      FOCUS_VIEW.panLast = {x:e.clientX, y:e.clientY};
+    } else if(FOCUS_VIEW.pointers.size === 2){
+      if(FOCUS_VIEW.zoomable){
+        const p = [...FOCUS_VIEW.pointers.values()];
+        FOCUS_VIEW.pinchDist = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+        FOCUS_VIEW.pinchScale = FOCUS_VIEW.scale;
+      } else {
+        FOCUS_VIEW.pinchDist = 0;   // 便签/档案：双指不缩放
+      }
+      FOCUS_VIEW.panLast = null;
+    }
+    try { FOCUS_VIEW.el.setPointerCapture(e.pointerId); } catch(_){}
+  });
+  document.addEventListener('pointermove', (e) => {
+    if(!FOCUS_VIEW.el || !FOCUS_VIEW.pointers.has(e.pointerId)) return;
+    if(Math.hypot(e.clientX - FOCUS_VIEW.downX, e.clientY - FOCUS_VIEW.downY) > 6) FOCUS_VIEW.moved = true;
+    FOCUS_VIEW.pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    if(FOCUS_VIEW.pointers.size >= 2){
+      const p = [...FOCUS_VIEW.pointers.values()];
+      const dist = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+      if(FOCUS_VIEW.pinchDist > 0){
+        FOCUS_VIEW.scale = Math.max(1, Math.min(FOCUS_VIEW.maxScale, FOCUS_VIEW.pinchScale * dist / FOCUS_VIEW.pinchDist));
+        FOCUS_VIEW.pinchDist = dist;
+        FOCUS_VIEW.pinchScale = FOCUS_VIEW.scale;
+        applyFocusView(true);
+      }
+    } else if(FOCUS_VIEW.panLast){
+      FOCUS_VIEW.x += e.clientX - FOCUS_VIEW.panLast.x;
+      FOCUS_VIEW.y += e.clientY - FOCUS_VIEW.panLast.y;
+      FOCUS_VIEW.panLast = {x:e.clientX, y:e.clientY};
+      applyFocusView(true);
+    }
+  });
+  const endFocusPointer = (e) => {
+    if(!FOCUS_VIEW.pointers.has(e.pointerId)) return;
+    FOCUS_VIEW.pointers.delete(e.pointerId);
+    if(FOCUS_VIEW.pointers.size === 0){
+      const click = !FOCUS_VIEW.moved;
+      FOCUS_VIEW.pinchDist = 0;
+      FOCUS_VIEW.panLast = null;
+      FOCUS_VIEW.moved = false;
+      if(click) unfocusAllSheets();   // 单击图片或桌面空白 → 退出聚焦
+    } else if(FOCUS_VIEW.pointers.size < 2){
+      FOCUS_VIEW.pinchDist = 0;
+      const p = [...FOCUS_VIEW.pointers.values()][0];
+      FOCUS_VIEW.panLast = p ? {x:p.x, y:p.y} : null;
+    }
+  };
+  document.addEventListener('pointerup', endFocusPointer);
+  document.addEventListener('pointercancel', endFocusPointer);
 
   document.addEventListener('pointermove', e => {
     if(!DESK_PHYSICS.active || !DESK_PHYSICS.el) return;
@@ -1255,7 +1391,6 @@ function openArchiveUpload(){
         <option value="xl">大号 (400px)</option>
       </select>
     </div>
-    <p style="font-size:10px;opacity:.65;line-height:1.6">多张会组合为一个档案叠，桌面只显示最上面一张；一起拖动，点开可左右翻页。</p>
   `;
   openModal('UPLOAD ARCHIVE', body, `
     <button class="admin-btn" onclick="closeModal()">CANCEL</button>
@@ -1305,6 +1440,85 @@ async function confirmArchiveUpload(){
   toast('档案已加入桌面（' + ids.length + ' 页）', true);
 }
 
+/* 图片捏合缩放：触屏双指捏合 + 鼠标滚轮 + 双击放大/复位 + 单指/鼠标拖动平移，纯视觉 */
+function makeImageZoomable(img){
+  if(!img || img.__zoomReady) return;
+  img.__zoomReady = true;
+  const st = {scale:1, x:0, y:0, pointers:new Map(), pinchDist:0, pinchScale:1, panLast:null, lastTap:0};
+  img.style.touchAction = 'none';
+  function apply(){
+    img.style.transform = `translate(${st.x}px, ${st.y}px) scale(${st.scale})`;
+  }
+  function zoomAt(factor, cx, cy){
+    const ns = Math.max(1, Math.min(6, st.scale * factor));
+    const k = ns / st.scale;
+    st.x = cx - (cx - st.x) * k;
+    st.y = cy - (cy - st.y) * k;
+    st.scale = ns;
+    if(ns === 1){ st.x = 0; st.y = 0; }
+    apply();
+  }
+  img.addEventListener('wheel', e => {
+    e.preventDefault();
+    const r = img.getBoundingClientRect();
+    zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+  }, {passive:false});
+  img.addEventListener('pointerdown', e => {
+    if(e.pointerType === 'mouse' && e.button !== 0) return;
+    st.pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    if(st.pointers.size === 1) st.panLast = {x:e.clientX, y:e.clientY};
+    else if(st.pointers.size === 2){
+      const p = [...st.pointers.values()];
+      st.pinchDist = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+      st.pinchScale = st.scale;
+      st.panLast = null;
+    }
+    try { img.setPointerCapture(e.pointerId); } catch(_){}
+  });
+  img.addEventListener('pointermove', e => {
+    if(!st.pointers.has(e.pointerId)) return;
+    st.pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    if(st.pointers.size >= 2){
+      const p = [...st.pointers.values()];
+      const dist = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+      const cx = (p[0].x + p[1].x) / 2, cy = (p[0].y + p[1].y) / 2;
+      const r = img.getBoundingClientRect();
+      const ns = Math.max(1, Math.min(6, st.pinchScale * dist / st.pinchDist));
+      const k = ns / st.scale;
+      st.x = (cx - r.left) - ((cx - r.left) - st.x) * k;
+      st.y = (cy - r.top) - ((cy - r.top) - st.y) * k;
+      st.scale = ns;
+      apply();
+    } else if(st.panLast && st.scale > 1){
+      st.x += e.clientX - st.panLast.x;
+      st.y += e.clientY - st.panLast.y;
+      st.panLast = {x:e.clientX, y:e.clientY};
+      apply();
+    }
+  });
+  const end = e => {
+    st.pointers.delete(e.pointerId);
+    if(st.pointers.size < 2){
+      st.pinchDist = 0;
+      const p = [...st.pointers.values()][0];
+      st.panLast = p ? {x:p.x, y:p.y} : null;
+    }
+  };
+  img.addEventListener('pointerup', end);
+  img.addEventListener('pointercancel', end);
+  // 双击放大/复位
+  img.addEventListener('pointerup', e => {
+    const now = Date.now();
+    if(now - st.lastTap < 320){
+      if(st.scale > 1){ st.scale = 1; st.x = 0; st.y = 0; }
+      else { st.scale = 2; st.x = 0; st.y = 0; }
+      apply();
+      st.lastTap = 0;
+    } else st.lastTap = now;
+  });
+  img.__zoomReset = () => { st.scale = 1; st.x = 0; st.y = 0; apply(); };
+}
+
 function ensureArchiveViewer(){
   if(document.getElementById('archiveViewer')) return;
   const ov = document.createElement('div');
@@ -1312,15 +1526,16 @@ function ensureArchiveViewer(){
   ov.className = 'archive-viewer';
   ov.innerHTML = `
     <div class="archive-viewer__bar">
-      <button id="archiveViewerPrev" title="上一页">‹</button>
+      <button id="archiveViewerPrev" title="Previous">‹</button>
       <span id="archiveViewerCount">1 / 1</span>
-      <button id="archiveViewerNext" title="下一页">›</button>
-      <button id="archiveViewerClose" title="关闭">×</button>
+      <button id="archiveViewerNext" title="Next">›</button>
+      <button id="archiveViewerClose" title="Close">×</button>
     </div>
     <img id="archiveViewerImg" alt="ARCHIVE PAGE">
-    <div class="archive-viewer__hint">← → 翻页 · ESC 关闭</div>
+    <div class="archive-viewer__note" id="archiveViewerNoteText"></div>
   `;
   document.body.appendChild(ov);
+  // 档案查看器按需求不提供手动缩放（只有普通图片 sheet 聚焦可缩放）
   document.getElementById('archiveViewerPrev').onclick = () => archiveViewerNav(-1);
   document.getElementById('archiveViewerNext').onclick = () => archiveViewerNav(1);
   document.getElementById('archiveViewerClose').onclick = closeArchiveViewer;
@@ -1342,9 +1557,17 @@ function openArchiveViewer(sheetId){
   const s = APP.sheets.find(x => x.id === sheetId);
   if(!s || !sheetPages(s).length) return;
   ensureArchiveViewer();
+  clearTimeout(ARCHIVE_CLOSE_TIMER);
   ARCHIVE_VIEW_ID = sheetId;
-  document.getElementById('archiveViewer').classList.add('is-open');
+  const ov = document.getElementById('archiveViewer');
+  ov.classList.remove('is-closing');
+  ov.classList.add('is-open');
   renderArchiveViewer();
+  // 与其他 sheet 聚焦一致：从下方平滑放大浮现
+  const img = document.getElementById('archiveViewerImg');
+  img.classList.remove('is-focusing');
+  void img.offsetWidth;
+  img.classList.add('is-focusing');
 }
 function renderArchiveViewer(){
   const s = APP.sheets.find(x => x.id === ARCHIVE_VIEW_ID);
@@ -1353,10 +1576,13 @@ function renderArchiveViewer(){
   const idx = s.pageIndex || 0;
   const item = APP.aboutMedia.find(it => it.id === pages[idx]);
   const img = document.getElementById('archiveViewerImg');
+  if(img.__zoomReset) img.__zoomReset();
   img.src = item ? (item.src || blobUrl(item.blob)) : '';
   document.getElementById('archiveViewerCount').textContent = (idx + 1) + ' / ' + pages.length;
   document.getElementById('archiveViewerPrev').disabled = idx <= 0;
   document.getElementById('archiveViewerNext').disabled = idx >= pages.length - 1;
+  const noteText = document.getElementById('archiveViewerNoteText');
+  if(noteText) noteText.textContent = s.note || '';
 }
 function archiveViewerNav(dir){
   const s = APP.sheets.find(x => x.id === ARCHIVE_VIEW_ID);
@@ -1370,7 +1596,15 @@ function archiveViewerNav(dir){
 }
 function closeArchiveViewer(){
   const ov = document.getElementById('archiveViewer');
-  if(ov) ov.classList.remove('is-open');
+  if(ov && ov.classList.contains('is-open')){
+    ov.classList.add('is-closing');
+    clearTimeout(ARCHIVE_CLOSE_TIMER);
+    ARCHIVE_CLOSE_TIMER = setTimeout(() => {
+      ov.classList.remove('is-open', 'is-closing');
+      const img = document.getElementById('archiveViewerImg');
+      if(img) img.classList.remove('is-focusing');
+    }, 340);
+  }
   ARCHIVE_VIEW_ID = null;
 }
 
