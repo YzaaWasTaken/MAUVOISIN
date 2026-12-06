@@ -170,6 +170,8 @@
     if (!el || el.nodeType !== 1 || el.dataset.labDone !== undefined) return false;
     if (el.dataset.labSkip !== undefined || el.closest('[data-lab-skip]')) return false;
     if (el.closest('.ghost-typing, .ghost-code, .ghost-error, .cursor-info, .modal__body, .sticky-note')) return false;
+    // Live counters/clocks are rewritten by the app; a scramble would restore a stale value.
+    if (el.closest('#footCount, #clock, #coord, #storageInfo, #toast')) return false;
     if (el.matches('script,style,noscript,svg,canvas,iframe,img,video,audio,input,textarea,select,[contenteditable="true"]')) return false;
     if (el.childElementCount > 0) return false;  // only leaf text, so the DOM stays intact
     const text = el.textContent || '';
@@ -427,5 +429,5 @@
     }
   } catch (_) {}
 
-  window.__LAB_ANIM_VERSION = '20261206.26';
+  window.__LAB_ANIM_VERSION = '20261206.27';
 })();
