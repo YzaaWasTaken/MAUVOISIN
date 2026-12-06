@@ -237,14 +237,13 @@
   const stage = document.getElementById('labStage');
   const inner = document.getElementById('labStageInner');
   const word = document.getElementById('labWord');
-  const wordText = document.getElementById('labWordText');
   const square = document.getElementById('labSquare');
   const expand = document.getElementById('labExpand');
   const marquee = document.getElementById('labMarquee');
   const track = document.getElementById('labMarqueeTrack');
   const spacer = document.querySelector('.lab-bottom-space');
   const gallery = document.getElementById('gallery');
-  if (!stage || !inner || !word || !wordText || !square || !expand || !marquee || !track) return;
+  if (!stage || !inner || !word || !square || !expand || !marquee || !track) return;
 
   let unit = 0;
   let offset = 0;
@@ -386,10 +385,7 @@
     const sy = 1 + ((reachY * 1.02) / squareBox.h - 1) * grow;
     expand.style.transform = `scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
 
-    // Fade only the wordmark text before the panel grows, so no gray text
-    // shows through the expanding square. The face itself stays untouched.
-    word.style.opacity = '1';
-    wordText.style.opacity = String(Math.max(0, 1 - p / 0.12));
+    word.style.opacity = String(Math.max(0, 1 - p * 1.5));
     word.style.transform = `translate3d(0, ${(-p * 14).toFixed(2)}vh, 0) scale(${(1 + p * 0.55).toFixed(3)})`;
     marquee.style.opacity = String(Math.max(0, (p - 0.3) / 0.7));
     marquee.style.transform = `translate3d(0, calc(-50% + ${((1 - p) * 18).toFixed(2)}vh), 0)`;
@@ -426,5 +422,5 @@
   // View restore is handled synchronously by app.js / deploy.js before this
   // file runs, so the fixed lead-in page and the active module stay independent.
 
-  window.__LAB_ANIM_VERSION = '20261207.02';
+  window.__LAB_ANIM_VERSION = '20261206.29';
 })();
