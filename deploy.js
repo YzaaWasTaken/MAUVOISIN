@@ -2897,6 +2897,7 @@ function openContact(){
   openModal('CONTACT', `
     <div style="font-size:12px;line-height:2">
       <p style="margin-bottom:14px">Mail / social / commission enquiries.</p>
+      <p style="margin:0 0 18px;font-family:var(--sans);font-size:12px;letter-spacing:.06em">爱我与犬，牧我饮溪。</p>
       <div style="font-family:var(--mono);font-size:13px;letter-spacing:.08em">${esc(line)}</div>
     </div>
   `, `<button class="admin-btn" onclick="closeModal()">CLOSE</button>`);

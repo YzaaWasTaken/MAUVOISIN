@@ -4,19 +4,36 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>MAUVOISIN.</title>
-<link rel="icon" href="favicon.ico" sizes="any">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
-<link rel="icon" type="image/png" sizes="64x64" href="favicon-64.png">
-<link rel="apple-touch-icon" sizes="180x180" href="favicon-180.png">
+<link rel="icon" href="favicon.ico?v=20261206.26" sizes="any">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=20261206.26">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=20261206.26">
+<link rel="icon" type="image/png" sizes="64x64" href="favicon-64.png?v=20261206.26">
+<link rel="apple-touch-icon" sizes="180x180" href="favicon-180.png?v=20261206.26">
+<link rel="icon" type="image/png" sizes="512x512" href="favicon-512.png?v=20261206.26">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;600;700&family=Dancing+Script:wght@400;600;700&family=Great+Vibes&family=Homemade+Apple&family=Indie+Flower&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400;500;700&family=Just+Another+Hand&family=Kalam:wght@400;700&family=Liu+Jian+Mao+Cao&family=Lobster&family=Long+Cang&family=Ma+Shan+Zheng&family=Pacifico&family=Rock+Salt&family=Satisfy&family=Shadows+Into+Light&family=ZCOOL+KuaiLe&family=Zhi+Mang+Xing&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261206.1">
+<link rel="stylesheet" href="style.css?v=20261206.26">
+<link rel="stylesheet" href="lab-animations.css?v=20261206.26">
 </head>
 <body>
+
+<!-- LEAD-IN PAGE: PaperDrops-style scroll stage -->
+<section class="lab-stage" id="labStage">
+  <div class="lab-stage__inner" id="labStageInner">
+    <div class="lab-stage__expand" id="labExpand"></div>
+    <div class="lab-stage__word" id="labWord">
+      <span class="lab-stage__square" id="labSquare" data-lab-skip><span class="lab-stage__face" data-lab-skip><i class="lab-face__eye lab-face__eye--l"></i><i class="lab-face__eye lab-face__eye--r"></i><i class="lab-face__mouth"></i></span></span><span class="lab-stage__text" id="labWordText">MAUVOISIN</span>
+    </div>
+    <div class="lab-stage__marquee" id="labMarquee" data-lab-skip>
+      <div class="lab-stage__track" id="labMarqueeTrack"></div>
+    </div>
+    <div class="lab-stage__hint" data-lab-skip>Scroll down to enter the archive</div>
+  </div>
+</section>
+
 <div class="cursor" id="cursor">
   <div class="cursor__dot"></div>
   <div class="cursor__ring"></div>
@@ -44,7 +61,7 @@
       <div class="header__toggle-dot"></div>
       <span>AUDIO</span>
     </div>
-    <div class="header__contact" data-cursor-title="CONTACT" onclick="openContact()"><span>3360513967@qq.com</span></div>
+    <div class="header__contact" data-cursor-title="CONTACT" onclick="openContact()"><span>CONTACT</span></div>
   </div>
 </header>
 
@@ -68,11 +85,6 @@
     <p>NO WORKS YET</p>
     <p style="font-size:10px;opacity:.6">ARCHIVE IS CURRENTLY EMPTY.</p>
   </div>
-  <footer class="gallery__foot">
-    <span>© MAUVOISIN. All rights reserved. Please seek permission before reposting, remixing, or reusing any content. Thank you.</span>
-    <span class="gallery__foot-lock" data-cursor-key="PROTECTED" data-cursor-val="ARCHIVE">◈ LOCAL SECURE STORAGE</span>
-    <span id="footCount">0 WORKS</span>
-  </footer>
 </main>
 
 <!-- ABOUT -->
@@ -125,6 +137,15 @@
   </div>
 </main>
 
+<!-- GLOBAL FOOTER: fixed at the bottom of every view -->
+<footer class="gallery__foot">
+  <span>© MAUVOISIN. All rights reserved. Please seek permission before reposting, remixing, or reusing any content. Thank you.</span>
+  <span id="footCount">0 WORKS</span>
+</footer>
+
+<!-- extra scroll room so the lead-in page fully clears at the bottom -->
+<div class="lab-bottom-space" aria-hidden="true"></div>
+
 <!-- ARTICLE READER / EDITOR -->
 <div class="article-reader" id="articleReader">
   <div class="article-reader__bar">
@@ -175,11 +196,12 @@
 </div>
 
 <div id="toast"></div>
-<script src="sound.js?v=20261206.1"></script>
-<script src="ghost-questions.js?v=20261206.1"></script>
-<script src="ghost-phrases.js?v=20261206.1"></script>
-<script src="cursor.js?v=20261206.1"></script>
-<script src="deploy.js?v=20261206.1"></script>
-<script src="readonly.js?v=20261206.1"></script>
+<script src="sound.js?v=20261206.26"></script>
+<script src="ghost-questions.js?v=20261206.26"></script>
+<script src="ghost-phrases.js?v=20261206.26"></script>
+<script src="cursor.js?v=20261206.26"></script>
+<script src="deploy.js?v=20261206.26"></script>
+<script src="readonly.js?v=20261206.26"></script>
+<script src="lab-animations.js?v=20261206.26"></script>
 </body>
 </html>
