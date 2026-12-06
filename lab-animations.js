@@ -237,13 +237,15 @@
   const stage = document.getElementById('labStage');
   const inner = document.getElementById('labStageInner');
   const word = document.getElementById('labWord');
+  const wordText = document.getElementById('labWordText');
   const square = document.getElementById('labSquare');
   const expand = document.getElementById('labExpand');
+  const expandFace = document.getElementById('labExpandFace');
   const marquee = document.getElementById('labMarquee');
   const track = document.getElementById('labMarqueeTrack');
   const spacer = document.querySelector('.lab-bottom-space');
   const gallery = document.getElementById('gallery');
-  if (!stage || !inner || !word || !square || !expand || !marquee || !track) return;
+  if (!stage || !inner || !word || !wordText || !square || !expand || !expandFace || !marquee || !track) return;
 
   let unit = 0;
   let offset = 0;
@@ -374,9 +376,11 @@
     const span = Math.max(1, stage.offsetHeight - window.innerHeight);
     const p = Math.min(1, Math.max(0, y / span));
 
-    // the square itself grows from its centre into the full-screen dark background.
-    // A short hold keeps it a clean square at the top instead of swallowing the M.
-    const grow = Math.min(1, Math.max(0, (p - 0.12) / 0.88));
+    // The seed square and the growing panel share one color. The wordmark text
+    // clears out before the panel starts growing, so there is no gray word
+    // showing through the black square mid-scroll.
+    const rawGrow = Math.min(1, Math.max(0, (p - 0.12) / 0.88));
+    const grow = rawGrow * rawGrow * (3 - 2 * rawGrow);
     const cx = squareBox.x + squareBox.w / 2;
     const cy = squareBox.y + squareBox.h / 2;
     const reachX = 2 * Math.max(cx, inner.clientWidth - cx);
@@ -385,7 +389,14 @@
     const sy = 1 + ((reachY * 1.02) / squareBox.h - 1) * grow;
     expand.style.transform = `scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
 
-    word.style.opacity = String(Math.max(0, 1 - p * 1.5));
+    const textGone = Math.min(1, Math.max(0, p / 0.12));
+    wordText.style.opacity = String(1 - textGone);
+    // The face lives inside the panel and is counter-scaled, so the panel and
+    // the square are one continuous shape rather than two overlapping blocks.
+    const faceFade = Math.min(1, Math.max(0, (grow - 0.04) / 0.32));
+    expandFace.style.opacity = String(1 - faceFade);
+    expandFace.style.transform = `scale(${(1 / sx).toFixed(4)}, ${(1 / sy).toFixed(4)})`;
+
     word.style.transform = `translate3d(0, ${(-p * 14).toFixed(2)}vh, 0) scale(${(1 + p * 0.55).toFixed(3)})`;
     marquee.style.opacity = String(Math.max(0, (p - 0.3) / 0.7));
     marquee.style.transform = `translate3d(0, calc(-50% + ${((1 - p) * 18).toFixed(2)}vh), 0)`;
@@ -422,5 +433,5 @@
   // View restore is handled synchronously by app.js / deploy.js before this
   // file runs, so the fixed lead-in page and the active module stay independent.
 
-  window.__LAB_ANIM_VERSION = '20261206.29';
+  window.__LAB_ANIM_VERSION = '20261207.01';
 })();
