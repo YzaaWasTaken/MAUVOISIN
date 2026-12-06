@@ -401,7 +401,8 @@
     const activeId = active ? active.id : '';
     if (activeId !== lastActive) {
       lastActive = activeId;
-      try { localStorage.setItem('mauvoisin_lab_view', activeId.replace('view-', '')); } catch (_) {}
+      // The active module is persisted by app.js / deploy.js inside switchView().
+      // This script only reacts to the change; it must not race with restore.
       fitBottomSpace();
       onScroll();
       updateFooterCount();
@@ -418,16 +419,8 @@
   }
   requestAnimationFrame(tick);
 
-  // Restore the last active section after a reload so the lab never bounces to Projects.
-  try {
-    const saved = localStorage.getItem('mauvoisin_lab_view');
-    if (saved && document.getElementById('view-' + saved)) {
-      window.addEventListener('DOMContentLoaded', () => {
-        const active = document.querySelector('.view.is-active');
-        if (!active || active.id !== 'view-' + saved) window.switchView(saved);
-      });
-    }
-  } catch (_) {}
+  // View restore is handled synchronously by app.js / deploy.js before this
+  // file runs, so the fixed lead-in page and the active module stay independent.
 
-  window.__LAB_ANIM_VERSION = '20261206.27';
+  window.__LAB_ANIM_VERSION = '20261206.28';
 })();

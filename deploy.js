@@ -17,6 +17,14 @@
 
 const THEME_KEY = 'mauvoisin_theme_v2';
 const CONTACT_KEY = 'mauvoisin_contact_v2';
+const VIEW_KEY = 'mauvoisin_lab_view';
+// Read synchronously before any animation frame can overwrite the stored value.
+const RESTORE_VIEW = (() => {
+  try {
+    const v = localStorage.getItem(VIEW_KEY);
+    return (v === 'projects' || v === 'about' || v === 'articles') ? v : null;
+  } catch (_) { return null; }
+})();
 // Deploy version: no IndexedDB, loads from data.json
 
 const APP = {
@@ -3053,8 +3061,9 @@ function tickClock(){
     String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0');
 }
 
-function switchView(view){
-  if(APP.view !== view && window.SFX) SFX.view();
+function switchView(view, silent){
+  if(view !== 'projects' && view !== 'about' && view !== 'articles') return;
+  if(!silent && APP.view !== view && window.SFX) SFX.view();
   APP.view = view;
   document.querySelectorAll('.view').forEach(v => v.classList.remove('is-active'));
   document.getElementById('view-'+view).classList.add('is-active');
@@ -3062,9 +3071,10 @@ function switchView(view){
   if(view==='about') renderAbout();
   if(view==='projects') renderProjects();
   if(view==='articles') renderArticles();
+  try { localStorage.setItem(VIEW_KEY, view); } catch (_) {}
 }
 function goHome(){
-  switchView('projects');
+  // The logo only returns to the lead-in page; it never resets the active module.
   window.scrollTo({top:0, behavior:'smooth'});
 }
 
@@ -3114,6 +3124,11 @@ async function init(){
 
   computeUnit();
   renderProjects();
+
+  // Restore the last selected module without replaying the navigation sound.
+  // Scroll position is intentionally left to the lead-in page, which pins to top.
+  if(RESTORE_VIEW && RESTORE_VIEW !== 'projects') switchView(RESTORE_VIEW, true);
+
   syncAudioButton();
   renderAudioList();
 
