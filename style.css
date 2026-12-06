@@ -339,6 +339,28 @@ img,video{-webkit-user-drag:none;user-select:none}
 .sheet.is-lifted .sheet__inner{
   transition:transform .18s var(--ease),box-shadow .18s var(--ease);
 }
+/* 装订上层纸：贴在下面那张纸上，和下面那张共享同一套拿起/放下动画（缩放、回弹照旧），
+   但不再单独投下"拿起阴影"——否则两张纸之间会被一层阴影隔开，看起来不像贴在一起。
+   整组的拿起阴影只由底层那张纸提供；这里只压掉上层自身的阴影，保留 transform/animation。 */
+.sheet.is-bound-upper.is-dragging .sheet__inner,
+.sheet.is-bound-upper.is-lifted .sheet__inner,
+.sheet.is-bound-upper.is-dropped .sheet__inner,
+.sheet.is-bound-upper.is-dragging .sheet__inner.is-media,
+.sheet.is-bound-upper.is-lifted .sheet__inner.is-media,
+.sheet.is-bound-upper.is-dropped .sheet__inner.is-media{
+  box-shadow:none!important;
+}
+.sheet.is-bound-upper.is-dragging .sheet__inner.is-media img,
+.sheet.is-bound-upper.is-lifted .sheet__inner.is-media img,
+.sheet.is-bound-upper.is-dropped .sheet__inner.is-media img{
+  filter:none!important;
+}
+/* 便利贴上层纸同理：不叠自己的拿起阴影 */
+.sheet.is-bound-upper.is-sticky.is-dragging .sheet__inner,
+.sheet.is-bound-upper.is-sticky.is-lifted .sheet__inner,
+.sheet.is-bound-upper.is-sticky.is-dropped .sheet__inner{
+  box-shadow:none!important;
+}
 @keyframes sheetDrop{
   0%{transform:scale(1.035);box-shadow:0 20px 45px rgba(0,0,0,.75),0 8px 16px rgba(0,0,0,.45)}
   62%{transform:scale(.986);box-shadow:0 8px 22px rgba(0,0,0,.5),0 3px 8px rgba(0,0,0,.32)}

@@ -819,7 +819,7 @@ function renderSheets(){
     const x = s.x !== undefined ? s.x : (60 + (i * 45) % 360);
     const y = s.y !== undefined ? s.y : (60 + (i * 35) % 240);
     const el = document.createElement('div');
-    el.className = 'sheet' + (s.isSticky ? ' is-sticky' : '') + (matches ? '' : ' is-filtered-out');
+    el.className = 'sheet' + (s.isSticky ? ' is-sticky' : '') + ((s.boundTo || s.attachedTo) ? ' is-bound-upper' : '') + (matches ? '' : ' is-filtered-out');
     el.dataset.id = s.id;
     // 档案固定显示「档案纸」；其他 sheet/便签显示各自注释，注释为空时回退原文件名
     el.dataset.cursorTitle = s.isArchive ? '档案纸'
