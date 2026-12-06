@@ -2380,13 +2380,19 @@ function initReaderReveal(articleId){
   const root = document.getElementById('articleReader');
   const scope = document.getElementById('articleContent');
   if(!root || !scope) return;
-  const items = [...scope.querySelectorAll('h1,h2,h3,p,blockquote,ul,ol,pre,img,hr,table,div')]
-    .filter(el => el.matches('img,hr,table') || el.textContent.trim() || el.querySelector('img,hr,table'));
+  // Article paragraphs are often bare <div>s. Reveal only leaf blocks so a
+  // wrapper and its children never double-fade (the old source of jank).
+  const BLOCK_SEL = 'h1,h2,h3,h4,p,blockquote,pre,ul,ol,img,hr,table,div';
+  const items = [...scope.querySelectorAll(BLOCK_SEL)].filter(el => {
+    if (el.matches('img,hr,table,pre,ul,ol')) return true;
+    if (!el.textContent.trim() && !el.querySelector('img,hr,table')) return false;
+    if (el.tagName === 'DIV' && el.querySelector(BLOCK_SEL)) return false;
+    return true;
+  });
   if(!items.length) return;
-  const keyOf = el => articleId + ':' + items.indexOf(el);
-  items.forEach((el, i) => {
+  const keyOf = el => articleId + ':' + (el.dataset.rvKey || (el.dataset.rvKey = String(items.indexOf(el))));
+  items.forEach(el => {
     el.classList.add('reveal-item');
-    el.style.setProperty('--rv-i', Math.min(i, 8));
     if(REVEALED_SECTIONS.has(keyOf(el))) el.classList.add('is-revealed', 'no-reveal');
   });
   const pending = items.filter(el => !el.classList.contains('is-revealed'));
@@ -2396,13 +2402,21 @@ function initReaderReveal(articleId){
     return;
   }
   const io = new IntersectionObserver(entries => {
-    entries.forEach(en => {
-      if(!en.isIntersecting) return;
-      en.target.classList.add('is-revealed');
-      REVEALED_SECTIONS.add(keyOf(en.target));
-      io.unobserve(en.target);
+    // Stagger only within the batch that just entered, capped very small,
+    // instead of delaying every paragraph by its global index.
+    const batch = entries.filter(en => en.isIntersecting)
+      .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+    if(!batch.length) return;
+    requestAnimationFrame(() => {
+      batch.forEach((en, i) => {
+        const el = en.target;
+        el.style.setProperty('--rv-i', Math.min(i, 3));
+        el.classList.add('is-revealed');
+        REVEALED_SECTIONS.add(keyOf(el));
+        io.unobserve(el);
+      });
     });
-  }, {root, threshold: 0.08, rootMargin: '0px 0px -6% 0px'});
+  }, {root, threshold: 0.01, rootMargin: '0px 0px -2% 0px'});
   pending.forEach(el => io.observe(el));
 }
 

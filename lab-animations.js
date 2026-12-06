@@ -169,7 +169,7 @@
   function isCandidate(el) {
     if (!el || el.nodeType !== 1 || el.dataset.labDone !== undefined) return false;
     if (el.dataset.labSkip !== undefined || el.closest('[data-lab-skip]')) return false;
-    if (el.closest('.ghost-typing, .ghost-code, .ghost-error, .cursor-info, .modal__body, .sticky-note')) return false;
+    if (el.closest('.ghost-typing, .ghost-code, .ghost-error, .cursor-info, .modal__body, .sticky-note, .article-reader')) return false;
     // Live counters/clocks are rewritten by the app; a scramble would restore a stale value.
     if (el.closest('#footCount, #clock, #coord, #storageInfo, #toast')) return false;
     if (el.matches('script,style,noscript,svg,canvas,iframe,img,video,audio,input,textarea,select,[contenteditable="true"]')) return false;
@@ -422,5 +422,5 @@
   // View restore is handled synchronously by app.js / deploy.js before this
   // file runs, so the fixed lead-in page and the active module stay independent.
 
-  window.__LAB_ANIM_VERSION = '20261206.28';
+  window.__LAB_ANIM_VERSION = '20261206.29';
 })();

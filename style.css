@@ -621,7 +621,7 @@ textarea.field__input{resize:vertical;min-height:60px;line-height:1.5}
 .article-reader__body{max-width:680px;margin:0 auto;padding:60px 24px 120px}
 .article-reader__doc-title{font-size:28px;font-weight:700;letter-spacing:.02em;line-height:1.3;margin-bottom:6px;word-break:break-word;opacity:0;transform:translateY(20px);animation:fadeUp .6s var(--ease) .1s forwards}
 .article-reader__doc-meta{font-size:9px;color:var(--fg-dimer);letter-spacing:.1em;text-transform:uppercase;margin-bottom:30px;padding-bottom:14px;border-bottom:1px solid var(--line);opacity:0;transform:translateY(15px);animation:fadeUp .6s var(--ease) .15s forwards}
-.article-reader__content{font-family:var(--sans);font-size:15px;line-height:1.8;color:#ffffff!important;opacity:0;transform:translateY(15px);animation:fadeUp .6s var(--ease) .2s forwards;min-height:200px}
+.article-reader__content{font-family:var(--sans);font-size:15px;line-height:1.8;color:#ffffff!important;opacity:0;transform:translateY(8px);animation:fadeUp .32s var(--ease) .06s forwards;min-height:200px}
 .article-reader__content *{color:#ffffff!important}
 .article-editor{color:#ffffff!important;caret-color:#ffffff}
 .article-editor *{color:#ffffff!important}
@@ -668,8 +668,8 @@ textarea.field__input{resize:vertical;min-height:60px;line-height:1.5}
 .article-front-divider--reader{margin:18px 0 26px}
 
 /* 阅读器内容：首次进入视口时渐显 */
-.reveal-item{opacity:0;transform:translateY(20px) scale(.992);transition:opacity .8s var(--ease),transform .8s var(--ease);transition-delay:calc(var(--rv-i,0) * 55ms)}
-.reveal-item.is-revealed{opacity:1;transform:none}
+.reveal-item{opacity:0;transform:translateY(12px);transition:opacity .52s var(--ease),transform .52s var(--ease);transition-delay:calc(var(--rv-i,0) * 40ms)}
+.reveal-item.is-revealed{opacity:1;transform:translateY(0)}
 .reveal-item.no-reveal{transition:none}
 
 @keyframes fadeUp{to{opacity:1;transform:translateY(0)}}
