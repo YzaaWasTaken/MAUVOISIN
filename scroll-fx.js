@@ -40,8 +40,13 @@
     el.dataset.fxSplit = '1';
     const chars = [...el.children];
     const n = chars.length;
+    // Normalised bend weight 0..1: middle letter = 1, edges ≈ 0.2.
+    // Must be normalised — raw 1..n/2 multiplied the bend by up to 5× and
+    // pushed middle letters ~80px apart, making the wordmark look overlapping.
+    const raw = chars.map((_,j) => j < Math.ceil(n/2) ? j+1 : n-j);
+    const peak = Math.max(...raw);
     groups.push(chars);
-    factors.push(chars.map((_,j) => j < Math.ceil(n/2) ? j+1 : n-j));
+    factors.push(raw.map(v => v/peak));
   }
   function ensureSplit(){
     trySplit(wordText);
@@ -142,5 +147,5 @@
     }, {passive:true});
   }
 
-  window.__LAB_SCROLL_FX = '20261208.04';
+  window.__LAB_SCROLL_FX = '20261208.05';
 })();
