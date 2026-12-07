@@ -249,6 +249,7 @@
   let offset = 0;
   let velocity = 0;
   let lastY = window.scrollY;
+  let navAlignUntil = 0;
   let squareBox = { x: 0, y: 0, w: 1, h: 1 };
   let lastActive = null;
   const MARQUEE_TEXT = 'SOUL AND SKIN, MAUVOISIN.';
@@ -292,6 +293,22 @@
     spacer.style.height = `${Math.max(0, Math.round(needed))}px`;
   }
 
+  // Mobile browsers can change their visible height right after a nav tap
+  // (toolbars collapse). Recompute the spacer and snap the view flush to the
+  // header while the nav jump is still settling, otherwise the tail of the
+  // lead-in panel remains visible as a black gap above the branch row.
+  function alignAfterNav() {
+    if (performance.now() > navAlignUntil) return;
+    fitBottomSpace();
+    const target = viewScrollTarget();
+    if (target === null) return;
+    const root = document.documentElement;
+    const previous = root.style.scrollBehavior;
+    root.style.scrollBehavior = 'auto';
+    window.scrollTo(0, target);
+    root.style.scrollBehavior = previous;
+  }
+
   // Fixed phrase shown while the lead-in page scrolls; it is independent
   // from the header menu, which stays exactly as it was.
   function buildMarquee() {
@@ -317,14 +334,17 @@
   fitBottomSpace();
   document.fonts?.ready.then(() => { measureSquare(); fitBottomSpace(); });
   if (gallery) new MutationObserver(() => fitBottomSpace()).observe(gallery, { childList: true });
-  window.addEventListener('resize', () => { measureSquare(); fitBottomSpace(); onScroll(); });
+  window.addEventListener('resize', () => { measureSquare(); fitBottomSpace(); onScroll(); alignAfterNav(); });
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { fitBottomSpace(); alignAfterNav(); });
 
   // Clicking the lead-in wordmark or a header item jumps straight to that view.
   function jumpToView(view) {
     if (typeof window.switchView === 'function') window.switchView(view);
+    navAlignUntil = performance.now() + 1600;
     requestAnimationFrame(() => {
       const target = viewScrollTarget();
       window.scrollTo({ top: target === null ? 0 : target, behavior: 'smooth' });
+      [500, 1100, 1500].forEach(ms => setTimeout(alignAfterNav, ms));
     });
   }
   if (word) word.addEventListener('click', () => {
@@ -422,5 +442,5 @@
   // View restore is handled synchronously by app.js / deploy.js before this
   // file runs, so the fixed lead-in page and the active module stay independent.
 
-  window.__LAB_ANIM_VERSION = '20261207.03';
+  window.__LAB_ANIM_VERSION = '20261207.04';
 })();
