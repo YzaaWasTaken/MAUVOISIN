@@ -17,6 +17,6 @@
 .lab-marquee__dot{background:currentColor}
 
 /* 3) Split wordmark chars — MAUVOISIN + marquee big text bend on fast
-      scroll, then spring back. */
-.lab-stage__text .lab-char,
-.lab-marquee__group .lab-char{display:inline-block;will-change:transform;transform:translate3d(0,0,0)}
+      scroll, then spring back. Uses its OWN class so it never collides with
+      the scramble reveal's `.lab-char` spans. */
+.fx-char{display:inline-block;will-change:transform;transform:translate3d(0,0,0)}

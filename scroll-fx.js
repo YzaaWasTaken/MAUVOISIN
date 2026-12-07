@@ -14,35 +14,41 @@
   const map = (x,a,b,c,d) => clamp((x-a)*(d-c)/(b-a)+c, Math.min(c,d), Math.max(c,d));
 
   /* ---------- 1. Letter deformation on fast scroll ----------
-     Applies to every big lead-in wordmark: MAUVOISIN + the drifting
-     marquee (SKIN, MAUVOISIN. SOUL). Middle letters travel most. */
-  function splitLetters(el){
-    if(!el || el.dataset.split === '1') return null;
+     IMPORTANT: the lead-in words are also targets of the scramble reveal
+     animation in lab-animations.js. That animation splits text into its own
+     `.lab-char` spans while it runs. To avoid two systems tearing the same
+     text apart, we DO NOT split on load. Splitting is lazy: it happens on the
+     first scroll, and only for elements whose scramble has already finished
+     (no `.lab-scramble` class / no `.lab-chars` holder). We also use a
+     distinct class `fx-char` so our CSS never styles scramble's letters. */
+  const groups  = [];   // array of arrays of letter spans
+  const factors = [];   // per-letter bend weight
+
+  function trySplit(el){
+    if(!el || el.dataset.fxSplit === '1') return;
+    // scramble still running (or about to) — leave it untouched this time.
+    if(el.classList.contains('lab-scramble') || el.querySelector('.lab-chars')) return;
     const source = el.textContent;
+    if(!source || !source.trim()) return;
     el.textContent = '';
     for(const ch of source){
       const s = document.createElement('span');
-      s.className = 'lab-char';
+      s.className = 'fx-char';
       s.textContent = ch === ' ' ? '\u00a0' : ch;
       el.appendChild(s);
     }
-    el.dataset.split = '1';
-    return [...el.children];
+    el.dataset.fxSplit = '1';
+    const chars = [...el.children];
+    const n = chars.length;
+    groups.push(chars);
+    factors.push(chars.map((_,j) => j < Math.ceil(n/2) ? j+1 : n-j));
   }
-  const groups = [];
-  const g1 = splitLetters(wordText);
-  if(g1) groups.push(g1);
-  // marquee can contain multiple .lab-marquee__group elements
-  if(marquee){
-    for(const el of marquee.querySelectorAll('.lab-marquee__group')){
-      const g = splitLetters(el);
-      if(g) groups.push(g);
+  function ensureSplit(){
+    trySplit(wordText);
+    if(marquee){
+      for(const el of marquee.querySelectorAll('.lab-marquee__group')) trySplit(el);
     }
   }
-  const factors = groups.map(chars => {
-    const n = chars.length;
-    return chars.map((_,j) => j < Math.ceil(n/2) ? j+1 : n-j);
-  });
 
   let velocity = 0;       // smoothed scroll speed in px/frame
   let lastY = window.scrollY;
@@ -54,11 +60,10 @@
     lastY = y;
     velocity = velocity*0.72 + raw*0.28;
   }
-  window.addEventListener('scroll', readScroll, {passive:true});
 
   function applyBend(){
     bendFrame = null;
-    // Stronger bend: |velocity| 0..26px → bend 0..16px (was 7px at 40px).
+    // Stronger bend: |velocity| 0..26px → bend 0..16px.
     const amount = map(velocity, -26, 26, -16, 16);
     const active = Math.abs(velocity) > 0.05;
     for(let gi=0; gi<groups.length; gi++){
@@ -79,7 +84,12 @@
     }
   }
   function kickBend(){ if(bendFrame===null) bendFrame = requestAnimationFrame(applyBend); }
-  window.addEventListener('scroll', kickBend, {passive:true});
+
+  window.addEventListener('scroll', () => {
+    readScroll();
+    ensureSplit();   // split lazily, after the scramble reveal has finished
+    kickBend();
+  }, {passive:true});
 
   /* ---------- 2. Lenis-style inertial scrolling ---------- */
   const fine = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
@@ -132,5 +142,5 @@
     }, {passive:true});
   }
 
-  window.__LAB_SCROLL_FX = '20261208.03';
+  window.__LAB_SCROLL_FX = '20261208.04';
 })();
