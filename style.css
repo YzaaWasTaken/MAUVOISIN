@@ -248,6 +248,25 @@ img,video{-webkit-user-drag:none;user-select:none}
 .about-desk__btn:hover{background:var(--fg);color:var(--bg)}
 .about-desk__btn--primary{background:var(--fg);color:var(--bg)}
 .about-desk__btn--primary:hover{background:var(--accent)}
+/* 部署版：只显示图标的恢复初始摆放按钮（只读守卫不会移除它） */
+.about-desk__reset{position:absolute;top:10px;right:12px;width:26px;height:26px;display:flex;align-items:center;justify-content:center;padding:0;background:transparent;color:var(--fg-dim);border:0;cursor:none;z-index:9001;transition:color .2s,transform .3s var(--ease)}
+.about-desk__reset:hover{color:var(--fg);transform:rotate(-35deg)}
+.about-desk__reset svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:square;stroke-linejoin:miter}
+
+/* 编辑版排版：Shift 多选 + 成组装订 */
+.sheet.is-selected .sheet__inner{outline:2px solid #d9a441;outline-offset:3px}
+.sheet-group-bind{position:absolute;left:50%;bottom:18px;transform:translateX(-50%) translateY(12px);z-index:9002;opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;background:var(--fg);color:var(--bg);border:1px solid var(--fg-dim);font-family:var(--mono);font-size:10px;letter-spacing:.08em;padding:7px 14px;cursor:none;text-transform:uppercase}
+.sheet-group-bind.is-visible{opacity:1;pointer-events:auto;transform:translateX(-50%) translateY(0)}
+.sheet-group-bind:hover{background:var(--accent)}
+/* 编辑版专注排版：关掉拿起/放下的悬空动画，只保留跟手移动 */
+.no-drag-anim .sheet.is-lifted .sheet__inner,
+.no-drag-anim .sheet.is-dropped .sheet__inner,
+.no-drag-anim .sheet.is-lifted .sheet__inner.is-media,
+.no-drag-anim .sheet.is-dropped .sheet__inner.is-media{animation:none!important;transition:none!important;transform:none!important;box-shadow:none!important}
+.no-drag-anim .sheet.is-lifted .sheet__inner.is-media img,
+.no-drag-anim .sheet.is-dropped .sheet__inner.is-media img{animation:none!important;transition:none!important;transform:none!important;
+  filter:drop-shadow(0 2px 5px rgba(0,0,0,.5)) drop-shadow(0 1px 2px rgba(0,0,0,.35))!important}
+.no-drag-anim .sheet.is-dragging .sheet__inner{transition:none!important}
 
 .sheet__inner{position:relative;background:var(--surface);box-shadow:0 4px 16px rgba(0,0,0,.5),0 1px 4px rgba(0,0,0,.3);overflow:hidden;transition:box-shadow .3s;height:100%;display:flex;flex-direction:column}
 .sheet__inner img{display:block;width:100%;height:100%;object-fit:contain;background:transparent;pointer-events:none}
@@ -340,20 +359,23 @@ img,video{-webkit-user-drag:none;user-select:none}
   transition:transform .18s var(--ease),box-shadow .18s var(--ease);
 }
 /* 装订上层纸：贴在下面那张纸上，和下面那张共享同一套拿起/放下动画（缩放、回弹照旧），
-   但不再单独投下"拿起阴影"——否则两张纸之间会被一层阴影隔开，看起来不像贴在一起。
-   整组的拿起阴影只由底层那张纸提供；这里只压掉上层自身的阴影，保留 transform/animation。 */
-.sheet.is-bound-upper.is-dragging .sheet__inner,
-.sheet.is-bound-upper.is-lifted .sheet__inner,
-.sheet.is-bound-upper.is-dropped .sheet__inner,
-.sheet.is-bound-upper.is-dragging .sheet__inner.is-media,
-.sheet.is-bound-upper.is-lifted .sheet__inner.is-media,
-.sheet.is-bound-upper.is-dropped .sheet__inner.is-media{
+   但任何状态都不单独投影——静止时也不能有，否则两张纸之间会被一层阴影隔开。
+   整组的拿起阴影只由底层那张纸提供；上层只保留 transform 动画。 */
+.sheet.is-bound-upper .sheet__inner,
+.sheet.is-bound-upper .sheet__inner.is-media{
   box-shadow:none!important;
 }
-.sheet.is-bound-upper.is-dragging .sheet__inner.is-media img,
-.sheet.is-bound-upper.is-lifted .sheet__inner.is-media img,
-.sheet.is-bound-upper.is-dropped .sheet__inner.is-media img{
+.sheet.is-bound-upper .sheet__inner.is-media img{
   filter:none!important;
+}
+/* 放下时与整组同步回弹，但不播放贴纸自己的轮廓阴影动画 */
+.sheet.is-bound-upper.is-dropped .sheet__inner.is-media img{
+  animation:boundStickerDrop .28s var(--ease) both!important;
+}
+@keyframes boundStickerDrop{
+  0%{transform:scale(1.035)}
+  62%{transform:scale(.986)}
+  100%{transform:scale(1)}
 }
 /* 便利贴上层纸同理：不叠自己的拿起阴影 */
 .sheet.is-bound-upper.is-sticky.is-dragging .sheet__inner,
@@ -616,6 +638,14 @@ textarea.field__input{resize:vertical;min-height:60px;line-height:1.5}
 .article-reader__btn:hover{background:var(--fg);color:var(--bg)}
 .article-reader__btn--primary{background:var(--fg);color:var(--bg)}
 .article-reader__btn--primary:hover{background:var(--accent)}
+/* 部署版阅读器：同文件夹上一篇 / 下一篇（沿用 viewer 左右跳转样式） */
+.article-reader__nav{position:fixed;top:50%;transform:translateY(-50%);width:40px;height:40px;padding:0;display:none;align-items:center;justify-content:center;background:var(--surface);border:1px solid var(--line-2);color:var(--fg-dim);font-size:20px;line-height:1;cursor:none;z-index:9600;transition:color .2s,border-color .2s,opacity .2s}
+.article-reader__nav span{display:block;transform:translateY(-2px)}
+.article-reader__nav:hover{color:var(--fg);border-color:var(--fg-dim)}
+.article-reader__nav.is-hidden{display:none!important}
+.article-reader.is-open .article-reader__nav:not(.is-hidden){display:flex}
+.article-reader__nav--prev{left:12px}
+.article-reader__nav--next{right:12px}
 .article-reader__btn--danger:hover{background:var(--danger);color:#fff}
 
 .article-reader__body{max-width:680px;margin:0 auto;padding:60px 24px 120px}
@@ -728,6 +758,9 @@ textarea.field__input{resize:vertical;min-height:60px;line-height:1.5}
   .viewer__nav{top:8px;bottom:auto;transform:none;width:38px;height:38px;font-size:20px;background:var(--surface);border:1px solid var(--line-2)}
   .viewer__nav--prev{left:10px}
   .viewer__nav--next{left:56px;right:auto}
+  .article-reader__nav{top:8px;bottom:auto;transform:none;width:38px;height:38px}
+  .article-reader__nav--prev{left:10px}
+  .article-reader__nav--next{left:56px;right:auto}
   .viewer__info{padding-top:0}
 
   .about-layout{flex-direction:column;padding-top:var(--nav-h)}

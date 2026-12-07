@@ -2231,6 +2231,22 @@ async function restoreDeskLayout(){
   toast('已恢复到初始摆放！', true);
 }
 
+// 部署版只读：仅在当前会话恢复初始摆放，不写库、不触发只读守卫的写函数拦截。
+function resetDeskPlacement(){
+  if(!APP.activeBranch) return;
+  const layout = APP.deskLayouts[APP.activeBranch];
+  if(!layout || !layout.length){ toast('未设置初始摆放'); return; }
+  for(const snap of layout){
+    const s = APP.sheets.find(x => x.id === snap.id);
+    if(!s) continue;
+    s.x = snap.x; s.y = snap.y; s.rot = snap.rot; s.z = snap.z;
+    if(snap.scale) s.scale = snap.scale;
+    if(snap.ratio) s.ratio = snap.ratio;
+  }
+  renderSheets();
+  toast('已恢复到初始摆放！', true);
+}
+
 function renderAboutTags(){
   const wrap = document.getElementById('aboutTags');
   const sheets = APP.sheets.filter(s => s.branchId === APP.activeBranch);
@@ -2515,7 +2531,11 @@ function openArticleReader(id, editMode){
   reader.classList.add('is-open');
   document.body.classList.add('modal-open');
 
-  actions.innerHTML = '<span class="article-reader__readonly">◈ READ ONLY</span>';
+  actions.innerHTML = '';
+  // 同一文件夹内才能左右切换；只有一个文档时隐藏按键。
+  const siblings = orderedDocs(a.folderId);
+  const hasSiblings = siblings.length > 1;
+  reader.querySelectorAll('.article-reader__nav').forEach(btn => btn.classList.toggle('is-hidden', !hasSiblings));
   body.innerHTML = buildReaderHTML(a);
   generateTOC();
   reader.scrollTop = 0;
@@ -2671,6 +2691,18 @@ function closeArticleReader(){
   APP.activeArticle = null;
   APP.articleEditMode = false;
   if(APP.view === 'articles') renderArticleList();
+}
+
+// 同一文件夹的上一篇 / 下一篇，沿用 project 查看器的循环跳转逻辑。
+function articleNav(step){
+  const current = APP.articles.find(x => x.id === APP.activeArticle);
+  if(!current) return;
+  const list = orderedDocs(current.folderId);
+  if(list.length < 2) return;
+  const index = list.findIndex(x => x.id === current.id);
+  if(index < 0) return;
+  const next = list[(index + step + list.length) % list.length];
+  openArticleReader(next.id);
 }
 
 function stripHtml(html){
@@ -3211,6 +3243,7 @@ window.tidyDesk = tidyDesk;
 window.scatterDesk = scatterDesk;
 window.saveDeskLayout = saveDeskLayout;
 window.restoreDeskLayout = restoreDeskLayout;
+window.resetDeskPlacement = resetDeskPlacement;
 window.openCreateSticky = openCreateSticky;
 window.openStickyEditor = openStickyEditor;
 window.saveSticky = saveSticky;
@@ -3240,6 +3273,7 @@ window.deleteArticle = deleteArticle;
 window.toggleArticleLock = toggleArticleLock;
 window.openArticleReader = openArticleReader;
 window.closeArticleReader = closeArticleReader;
+window.articleNav = articleNav;
 window.saveArticle = saveArticle;
 window.execEditor = execEditor;
 window.setArticleFont = setArticleFont;
