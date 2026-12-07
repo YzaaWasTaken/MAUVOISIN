@@ -258,15 +258,27 @@ img,video{-webkit-user-drag:none;user-select:none}
 .sheet-group-bind{position:absolute;left:50%;bottom:18px;transform:translateX(-50%) translateY(12px);z-index:9002;opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;background:var(--fg);color:var(--bg);border:1px solid var(--fg-dim);font-family:var(--mono);font-size:10px;letter-spacing:.08em;padding:7px 14px;cursor:none;text-transform:uppercase}
 .sheet-group-bind.is-visible{opacity:1;pointer-events:auto;transform:translateX(-50%) translateY(0)}
 .sheet-group-bind:hover{background:var(--accent)}
-/* 编辑版专注排版：关掉拿起/放下的悬空动画，只保留跟手移动 */
+/* 编辑版专注排版：关掉拿起/放下的悬空动画，只保留跟手移动。
+   注意：装订上层纸的 boundStickerDrop / sheetDrop / stickerDrop 规则在本段之后定义，
+   这里用更长的选择器链提高特异性，确保编辑版里它们也被彻底禁用。 */
 .no-drag-anim .sheet.is-lifted .sheet__inner,
 .no-drag-anim .sheet.is-dropped .sheet__inner,
 .no-drag-anim .sheet.is-lifted .sheet__inner.is-media,
-.no-drag-anim .sheet.is-dropped .sheet__inner.is-media{animation:none!important;transition:none!important;transform:none!important;box-shadow:none!important}
+.no-drag-anim .sheet.is-dropped .sheet__inner.is-media,
+.no-drag-anim .sheet.is-bound-upper .sheet__inner,
+.no-drag-anim .sheet.is-bound-upper .sheet__inner.is-media,
+.no-drag-anim .sheet.is-bound-upper.is-lifted .sheet__inner,
+.no-drag-anim .sheet.is-bound-upper.is-dropped .sheet__inner,
+.no-drag-anim .sheet.is-bound-upper.is-dragging .sheet__inner{animation:none!important;transition:none!important;transform:none!important;box-shadow:none!important}
 .no-drag-anim .sheet.is-lifted .sheet__inner.is-media img,
-.no-drag-anim .sheet.is-dropped .sheet__inner.is-media img{animation:none!important;transition:none!important;transform:none!important;
+.no-drag-anim .sheet.is-dropped .sheet__inner.is-media img,
+.no-drag-anim .sheet.is-bound-upper .sheet__inner.is-media img,
+.no-drag-anim .sheet.is-bound-upper.is-lifted .sheet__inner.is-media img,
+.no-drag-anim .sheet.is-bound-upper.is-dropped .sheet__inner.is-media img{animation:none!important;transition:none!important;transform:none!important;
   filter:drop-shadow(0 2px 5px rgba(0,0,0,.5)) drop-shadow(0 1px 2px rgba(0,0,0,.35))!important}
-.no-drag-anim .sheet.is-dragging .sheet__inner{transition:none!important}
+.no-drag-anim .sheet.is-bound-upper .sheet__inner.is-media img{filter:none!important}
+.no-drag-anim .sheet.is-dragging .sheet__inner,
+.no-drag-anim .sheet.is-bound-upper.is-dragging .sheet__inner{transition:none!important}
 
 .sheet__inner{position:relative;background:var(--surface);box-shadow:0 4px 16px rgba(0,0,0,.5),0 1px 4px rgba(0,0,0,.3);overflow:hidden;transition:box-shadow .3s;height:100%;display:flex;flex-direction:column}
 .sheet__inner img{display:block;width:100%;height:100%;object-fit:contain;background:transparent;pointer-events:none}
@@ -358,29 +370,33 @@ img,video{-webkit-user-drag:none;user-select:none}
 .sheet.is-lifted .sheet__inner{
   transition:transform .18s var(--ease),box-shadow .18s var(--ease);
 }
-/* 装订上层纸：贴在下面那张纸上，和下面那张共享同一套拿起/放下动画（缩放、回弹照旧），
-   但任何状态都不单独投影——静止时也不能有，否则两张纸之间会被一层阴影隔开。
-   整组的拿起阴影只由底层那张纸提供；上层只保留 transform 动画。 */
+/* 装订上层纸：贴在下面那张纸上，既不能单独投影，也不参与整组拿起/放下的缩放回弹——
+   只跟着整组做跟手位移。否则上层纸会相对底层纸单独放大再回弹，显得像两片分离。 */
 .sheet.is-bound-upper .sheet__inner,
-.sheet.is-bound-upper .sheet__inner.is-media{
+.sheet.is-bound-upper .sheet__inner.is-media,
+.sheet.is-bound-upper.is-lifted .sheet__inner,
+.sheet.is-bound-upper.is-dropped .sheet__inner,
+.sheet.is-bound-upper.is-dragging .sheet__inner{
+  animation:none!important;
+  transition:none!important;
+  transform:none!important;
   box-shadow:none!important;
 }
-.sheet.is-bound-upper .sheet__inner.is-media img{
+.sheet.is-bound-upper .sheet__inner.is-media img,
+.sheet.is-bound-upper.is-lifted .sheet__inner.is-media img,
+.sheet.is-bound-upper.is-dropped .sheet__inner.is-media img{
+  animation:none!important;
+  transition:none!important;
+  transform:none!important;
   filter:none!important;
 }
-/* 放下时与整组同步回弹，但不播放贴纸自己的轮廓阴影动画 */
-.sheet.is-bound-upper.is-dropped .sheet__inner.is-media img{
-  animation:boundStickerDrop .28s var(--ease) both!important;
-}
-@keyframes boundStickerDrop{
-  0%{transform:scale(1.035)}
-  62%{transform:scale(.986)}
-  100%{transform:scale(1)}
-}
-/* 便利贴上层纸同理：不叠自己的拿起阴影 */
+/* 便利贴上层纸同理：不叠自己的拿起阴影，也不做缩放回弹 */
 .sheet.is-bound-upper.is-sticky.is-dragging .sheet__inner,
 .sheet.is-bound-upper.is-sticky.is-lifted .sheet__inner,
 .sheet.is-bound-upper.is-sticky.is-dropped .sheet__inner{
+  animation:none!important;
+  transition:none!important;
+  transform:none!important;
   box-shadow:none!important;
 }
 @keyframes sheetDrop{
