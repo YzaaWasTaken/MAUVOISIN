@@ -21,3 +21,6 @@ editor.html
 
 # 本地角色档案编辑器（不部署）
 character_archive.html
+
+# 一键发布脚本（本地工具，不部署）
+发布到网站.command
