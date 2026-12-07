@@ -20,3 +20,12 @@
       scroll, then spring back. Uses its OWN class so it never collides with
       the scramble reveal's `.lab-char` spans. */
 .fx-char{display:inline-block;will-change:transform;transform:translate3d(0,0,0)}
+
+/* 4) Lead-in face: drop the grey square behind the eyes/mouth and use the
+      cut-out artwork instead. The PNG is 1000x1000, the exact same square
+      canvas as the original face, so the visual size stays identical. */
+.lab-stage__square{
+  background:transparent url('lab-face.png') center center/100% 100% no-repeat!important;
+}
+.lab-stage__square .lab-face__eye,
+.lab-stage__square .lab-face__mouth{display:none!important}

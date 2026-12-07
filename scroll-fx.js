@@ -152,5 +152,32 @@
     }, {passive:true});
   }
 
-  window.__LAB_SCROLL_FX = '20261208.07';
+  /* ---------- 3. Keep the growing panel locked to the face ----------
+     lab-animations.js pins #labExpand at the face's ORIGINAL box and only
+     scales it, while #labWord (face + wordmark) translates/scales on scroll.
+     That is why the two squares drift apart. Follow the face's live position
+     so the expanding panel grows from where the face actually is. */
+  const stageInner = document.getElementById('labStageInner');
+  const squareEl = document.getElementById('labSquare');
+  const expandEl = document.getElementById('labExpand');
+  if(stageInner && squareEl && expandEl){
+    function alignExpand(){
+      const ir = stageInner.getBoundingClientRect();
+      const sr = squareEl.getBoundingClientRect();
+      const ew = parseFloat(expandEl.style.width)  || expandEl.offsetWidth;
+      const eh = parseFloat(expandEl.style.height) || expandEl.offsetHeight;
+      // scale() keeps the element centre fixed, so align centres (not corners).
+      // Event-driven (not every frame) to avoid forced layout while scrolling.
+      expandEl.style.left = `${sr.left - ir.left + (sr.width  - ew)/2}px`;
+      expandEl.style.top  = `${sr.top  - ir.top  + (sr.height - eh)/2}px`;
+    }
+    // lab-animations.js registers its scroll handler first, so by the time
+    // ours runs, word.style.transform (and thus the face rect) is up to date.
+    window.addEventListener('scroll', alignExpand, {passive:true});
+    window.addEventListener('resize', alignExpand);
+    document.fonts?.ready.then(alignExpand);
+    alignExpand();
+  }
+
+  window.__LAB_SCROLL_FX = '20261208.09';
 })();
