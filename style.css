@@ -732,6 +732,8 @@ textarea.field__input{resize:vertical;min-height:60px;line-height:1.5}
 
   .about-layout{flex-direction:column;padding-top:var(--nav-h)}
   .about-sidebar{width:100%;height:auto;position:relative;top:auto;border-right:0;border-bottom:1px solid var(--line);max-height:none}
+  /* 手机端让分支栏直接贴住菜单底边，去掉 BRANCHES 标签造成的空带 */
+  .about-sidebar__header{display:none}
   #branchList{display:flex;overflow-x:auto;border-bottom:1px solid var(--line)}
   .about-branch{min-width:max-content;padding:9px 12px;border-bottom:0;border-right:1px solid var(--line)}
   .about-sidebar__search{padding:8px 10px}

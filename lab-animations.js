@@ -422,5 +422,5 @@
   // View restore is handled synchronously by app.js / deploy.js before this
   // file runs, so the fixed lead-in page and the active module stay independent.
 
-  window.__LAB_ANIM_VERSION = '20261206.29';
+  window.__LAB_ANIM_VERSION = '20261207.03';
 })();
