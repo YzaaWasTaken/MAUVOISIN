@@ -239,6 +239,7 @@
   const word = document.getElementById('labWord');
   const wordText = document.getElementById('labWordText');
   const square = document.getElementById('labSquare');
+  const face = square ? square.querySelector('.lab-stage__face') : null;
   const expand = document.getElementById('labExpand');
   const marquee = document.getElementById('labMarquee');
   const track = document.getElementById('labMarqueeTrack');
@@ -495,24 +496,28 @@
     lastY = y;
     const p = Math.min(1, Math.max(0, y / scrollSpan));
 
-    // The black block grows from its centre and stays ON TOP of the wordmark at
-    // every step. A front-loaded ease-out makes it swallow the letters almost
-    // immediately, so no grey glyph can ever show through or poke out beside
-    // the block. By p = 0.5 it already fills the whole viewport.
+    // Only the black square is changed: it grows from its centre with a
+    // front-loaded curve so it always physically covers the grey wordmark.
+    // It stays solid black instead of fading out.
     const fill = Math.min(1, p / 0.5);
     const grow = 1 - Math.pow(1 - fill, 3);
     const sx = 1 + ((reachX * 1.02) / squareBox.w - 1) * grow;
     const sy = 1 + ((reachY * 1.02) / squareBox.h - 1) * grow;
     expand.style.transform = `scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
+    square.style.opacity = '1';
 
-    // The letters stay put at full opacity; the growing block is what hides
-    // them. This avoids the old harsh overlap where faded grey text sat on top
-    // of, and misaligned with, the expanding square.
-    if (wordText) wordText.style.opacity = '1';
-    // The face rides on the block, then steps aside as the block fills.
-    square.style.opacity = String(Math.max(0, 1 - (p - 0.22) / 0.18));
-    // Marquee appears as soon as the block has covered the wordmark.
-    marquee.style.opacity = String(Math.max(0, Math.min(1, (p - 0.24) / 0.22)));
+    // Original behaviour for the wordmark and the white/yellow face pieces:
+    // both drift up, scale slightly and fade to grey with the same curve.
+    const fade = String(Math.max(0, 1 - p * 1.5));
+    const drift = `translate3d(0, ${(-p * 14).toFixed(2)}vh, 0) scale(${(1 + p * 0.55).toFixed(3)})`;
+    if (wordText) {
+      wordText.style.opacity = fade;
+      wordText.style.transform = drift;
+    }
+    if (face) face.style.opacity = fade;
+
+    // Original marquee timing.
+    marquee.style.opacity = String(Math.max(0, (p - 0.3) / 0.7));
     marquee.style.transform = `translate3d(0, calc(-50% + ${((1 - p) * 18).toFixed(2)}vh), 0)`;
   }
 
@@ -547,5 +552,5 @@
   // View restore is handled synchronously by app.js / deploy.js before this
   // file runs, so the fixed lead-in page and the active module stay independent.
 
-  window.__LAB_ANIM_VERSION = '20261207.08';
+  window.__LAB_ANIM_VERSION = '20261207.09';
 })();
