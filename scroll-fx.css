@@ -1,0 +1,16 @@
+/* ============================================================
+   MAUVOISIN scroll effects — scroll letter deformation + theme-following stage
+   Shared by editor.html / index.html / deploy.html / animation-lab.html.
+   ============================================================ */
+
+/* 1) Lead-in follows the active theme: dark → black bg / white text,
+      light → white bg / black text. Previously it was always inverted. */
+.lab-stage{background:var(--bg);color:var(--fg)}
+.lab-stage__expand{background:var(--bg)}
+.lab-stage__marquee{color:var(--fg)}
+.lab-face__eye{background:var(--bg)}
+.lab-face__mouth{background:#ffb74d}
+
+/* 2) Split wordmark chars — each letter bends around the vertical centre
+      while the page is scrolling fast, then springs back. */
+.lab-stage__text .lab-char{display:inline-block;will-change:transform;transform:translate3d(0,0,0)}
