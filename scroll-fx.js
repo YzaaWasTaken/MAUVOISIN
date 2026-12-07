@@ -34,6 +34,11 @@
     for(const ch of source){
       const s = document.createElement('span');
       s.className = 'fx-char';
+      // lab-animations.js observes EVERY new leaf text node and re-runs the
+      // scramble reveal on it. Its own split letters carry data-lab-skip;
+      // ours must too, otherwise each fx letter is scramble-split a second
+      // time (random glyphs + blinking cursor) and overlaps its neighbours.
+      s.dataset.labSkip = '';
       s.textContent = ch === ' ' ? '\u00a0' : ch;
       el.appendChild(s);
     }
@@ -147,5 +152,5 @@
     }, {passive:true});
   }
 
-  window.__LAB_SCROLL_FX = '20261208.05';
+  window.__LAB_SCROLL_FX = '20261208.06';
 })();
