@@ -1,16 +1,22 @@
 /* ============================================================
-   MAUVOISIN scroll effects — scroll letter deformation + theme-following stage
-   Shared by editor.html / index.html / deploy.html / animation-lab.html.
+   MAUVOISIN scroll effects — scroll letter deformation + theme-aware panel
+   Loaded by animation-lab.html only during testing.
    ============================================================ */
 
-/* 1) Lead-in follows the active theme: dark → black bg / white text,
-      light → white bg / black text. Previously it was always inverted. */
-.lab-stage{background:var(--bg);color:var(--fg)}
-.lab-stage__expand{background:var(--bg)}
-.lab-stage__marquee{color:var(--fg)}
-.lab-face__eye{background:var(--bg)}
-.lab-face__mouth{background:#ffb74d}
+/* 1) Lead-in INITIAL screen stays inverted (unchanged from base css):
+      dark  → white bg / black text
+      light → black bg / white text
+   Do NOT override .lab-stage colour here — that inversion is intentional. */
 
-/* 2) Split wordmark chars — each letter bends around the vertical centre
-      while the page is scrolling fast, then springs back. */
-.lab-stage__text .lab-char{display:inline-block;will-change:transform;transform:translate3d(0,0,0)}
+/* 2) Only the panel that grows to fill the screen on scroll follows the
+      active theme, together with the marquee that appears on it:
+      dark  → black panel / white marquee
+      light → white panel / black marquee  */
+.lab-stage__expand{background:var(--bg)!important}
+.lab-stage__marquee{color:var(--fg)!important}
+.lab-marquee__dot{background:currentColor}
+
+/* 3) Split wordmark chars — MAUVOISIN + marquee big text bend on fast
+      scroll, then spring back. */
+.lab-stage__text .lab-char,
+.lab-marquee__group .lab-char{display:inline-block;will-change:transform;transform:translate3d(0,0,0)}
