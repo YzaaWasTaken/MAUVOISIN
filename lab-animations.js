@@ -254,6 +254,54 @@
   let lastActive = null;
   const MARQUEE_TEXT = 'SOUL AND SKIN, MAUVOISIN.';
 
+  // Layout reads inside a scroll handler force a synchronous reflow and are the
+  // main cause of the stutter when travelling between the lead-in and a view.
+  // Cache them and refresh only on resize / font changes.
+  let scrollSpan = 1;
+  let reachX = 1;
+  let reachY = 1;
+
+  // One eased scroll animation shared by the lead-in wordmark, the header logo
+  // and the nav items. Native smooth scrolling fights the scroll-linked stage
+  // animation (and the old 500/1100/1500ms timers used to cut it off midway),
+  // so drive the position ourselves frame by frame.
+  let scrollFrame = null;
+  let scrollCleanup = null;
+  function stopScrollAnim() {
+    if (scrollFrame !== null) { cancelAnimationFrame(scrollFrame); scrollFrame = null; }
+    if (scrollCleanup) { scrollCleanup(); scrollCleanup = null; }
+  }
+  function animateScrollTo(dest, done) {
+    stopScrollAnim();
+    const root = document.documentElement;
+    const previous = root.style.scrollBehavior;
+    root.style.scrollBehavior = 'auto'; // CSS smooth would compete with our RAF loop
+    scrollCleanup = () => { root.style.scrollBehavior = previous; };
+    const max = Math.max(0, root.scrollHeight - window.innerHeight);
+    const target = Math.max(0, Math.min(dest, max));
+    const from = window.scrollY;
+    const delta = target - from;
+    const finish = () => {
+      scrollFrame = null;
+      if (done) done();
+      if (scrollCleanup) { scrollCleanup(); scrollCleanup = null; }
+    };
+    if (Math.abs(delta) < 2) { finish(); return; }
+    const duration = Math.max(380, Math.min(920, Math.abs(delta) * 0.55));
+    const started = performance.now();
+    const step = now => {
+      const t = Math.min(1, (now - started) / duration);
+      const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      window.scrollTo(0, from + delta * eased);
+      if (t < 1) scrollFrame = requestAnimationFrame(step);
+      else finish();
+    };
+    scrollFrame = requestAnimationFrame(step);
+  }
+  ['wheel', 'touchstart', 'keydown'].forEach(type => {
+    window.addEventListener(type, stopScrollAnim, { passive: true });
+  });
+
   const offsetIn = (el, parent) => {
     let x = 0, y = 0;
     while (el && el !== parent) {
@@ -272,6 +320,11 @@
     expand.style.top = `${squareBox.y}px`;
     expand.style.width = `${squareBox.w}px`;
     expand.style.height = `${squareBox.h}px`;
+    const cx = squareBox.x + squareBox.w / 2;
+    const cy = squareBox.y + squareBox.h / 2;
+    reachX = 2 * Math.max(cx, inner.clientWidth - cx);
+    reachY = 2 * Math.max(cy, inner.clientHeight - cy);
+    scrollSpan = Math.max(1, stage.offsetHeight - window.innerHeight);
   }
 
   // At the very bottom the lead-in is fully gone and the gallery sits under the header.
@@ -286,11 +339,17 @@
 
   function fitBottomSpace() {
     if (!spacer) return;
-    spacer.style.height = '0px';
     const target = viewScrollTarget();
     if (target === null) return;
-    const needed = target + window.innerHeight - document.body.scrollHeight;
-    spacer.style.height = `${Math.max(0, Math.round(needed))}px`;
+    const current = parseFloat(spacer.style.height) || 0;
+    // Never zero the spacer first: that briefly shortens the document and the
+    // browser clamps scrollY, which reads as a jarring jump when the three peer
+    // views have different heights. Subtract our own contribution instead.
+    const base = document.documentElement.scrollHeight - current;
+    const viewport = window.innerHeight;
+    const needed = Math.max(0, target + viewport - base, window.scrollY + viewport - base);
+    const next = Math.max(0, Math.round(needed));
+    if (next !== Math.round(current)) spacer.style.height = `${next}px`;
   }
 
   // Mobile browsers can change their visible height right after a nav tap
@@ -298,6 +357,7 @@
   // header while the nav jump is still settling, otherwise the tail of the
   // lead-in panel remains visible as a black gap above the branch row.
   function alignAfterNav() {
+    if (scrollFrame !== null) return; // never cut an in-flight animation short
     if (performance.now() > navAlignUntil) return;
     fitBottomSpace();
     const target = viewScrollTarget();
@@ -337,35 +397,76 @@
   window.addEventListener('resize', () => { measureSquare(); fitBottomSpace(); onScroll(); alignAfterNav(); });
   if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { fitBottomSpace(); alignAfterNav(); });
 
-  // Clicking the lead-in wordmark or a header item jumps straight to that view.
+  // Clicking the lead-in wordmark or a header item jumps into that view.
   function jumpToView(view) {
+    const currentTarget = viewScrollTarget();
+    // Projects / Articles / About are peers in the same gallery. Once the
+    // gallery is on screen, switching between them must not scroll at all.
+    const inGallery = currentTarget !== null && window.scrollY >= currentTarget - 8;
+    stopScrollAnim();
+    navAlignUntil = 0;
+
+    if (inGallery) {
+      const y = window.scrollY;
+      const root = document.documentElement;
+      const previous = root.style.scrollBehavior;
+      root.style.scrollBehavior = 'auto';
+      // A shorter peer view shrinks the document during switchView(), and the
+      // browser clamps scrollY before we can react. Reserve the room first,
+      // then restore the exact position after the swap.
+      if (spacer) {
+        // We cannot know how much shorter the incoming view will be, so park a
+        // full viewport of invisible room at the very bottom first. The next
+        // frame trims it back to the exact value fitBottomSpace() needs.
+        const reserve = Math.max(window.innerHeight, y + window.innerHeight - root.scrollHeight + 2);
+        spacer.style.height = `${Math.round(reserve)}px`;
+        void root.scrollHeight; // flush the reservation before the DOM swap
+      }
+      if (typeof window.switchView === 'function') window.switchView(view);
+      void root.scrollHeight; // keep the reservation in layout before restoring scroll
+      window.scrollTo(0, y);
+      requestAnimationFrame(() => { fitBottomSpace(); window.scrollTo(0, y); onScroll(); });
+      root.style.scrollBehavior = previous;
+      return;
+    }
+
+    // Coming from the lead-in page: animate into the gallery once, then align.
     if (typeof window.switchView === 'function') window.switchView(view);
-    navAlignUntil = performance.now() + 1600;
+    navAlignUntil = performance.now() + 2400;
     requestAnimationFrame(() => {
       const target = viewScrollTarget();
-      window.scrollTo({ top: target === null ? 0 : target, behavior: 'smooth' });
-      [500, 1100, 1500].forEach(ms => setTimeout(alignAfterNav, ms));
+      animateScrollTo(target === null ? 0 : target, () => {
+        fitBottomSpace();
+        const settled = viewScrollTarget();
+        if (settled !== null && Math.abs(window.scrollY - settled) > 1) window.scrollTo(0, settled);
+      });
     });
   }
   if (word) word.addEventListener('click', () => {
     const active = document.querySelector('.view.is-active');
     jumpToView(active ? active.id.replace('view-', '') : 'projects');
   });
-  document.querySelectorAll('.header__nav-item').forEach(item => {
-    item.addEventListener('click', event => {
+  // Capture at document level so the inline onclick attributes cannot start a
+  // second, competing native smooth scroll on the same click.
+  document.addEventListener('click', event => {
+    if (!event.target || typeof event.target.closest !== 'function') return;
+    const item = event.target.closest('.header__nav-item');
+    if (item) {
       const view = (item.dataset.nav || '').toLowerCase();
       if (!view) return;
       event.preventDefault();
       event.stopPropagation();
       jumpToView(view);
-    }, true);
-  });
-  // The header wordmark only returns to the lead-in page; it keeps the current view.
-  const headerLogo = document.querySelector('.header__logo');
-  if (headerLogo) headerLogo.addEventListener('click', event => {
-    event.preventDefault();
-    event.stopPropagation();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    // The header wordmark only returns to the lead-in page; it keeps the current view.
+    if (event.target.closest('.header__logo')) {
+      event.preventDefault();
+      event.stopPropagation();
+      stopScrollAnim();
+      navAlignUntil = 0;
+      animateScrollTo(0);
+    }
   }, true);
 
   // The fixed footer reports the total file count of the active view.
@@ -391,16 +492,11 @@
     const y = window.scrollY;
     velocity = y - lastY;
     lastY = y;
-    const span = Math.max(1, stage.offsetHeight - window.innerHeight);
-    const p = Math.min(1, Math.max(0, y / span));
+    const p = Math.min(1, Math.max(0, y / scrollSpan));
 
     // the square itself grows from its centre into the full-screen dark background.
     // A short hold keeps it a clean square at the top instead of swallowing the M.
     const grow = Math.min(1, Math.max(0, (p - 0.12) / 0.88));
-    const cx = squareBox.x + squareBox.w / 2;
-    const cy = squareBox.y + squareBox.h / 2;
-    const reachX = 2 * Math.max(cx, inner.clientWidth - cx);
-    const reachY = 2 * Math.max(cy, inner.clientHeight - cy);
     const sx = 1 + ((reachX * 1.02) / squareBox.w - 1) * grow;
     const sy = 1 + ((reachY * 1.02) / squareBox.h - 1) * grow;
     expand.style.transform = `scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
@@ -442,5 +538,5 @@
   // View restore is handled synchronously by app.js / deploy.js before this
   // file runs, so the fixed lead-in page and the active module stay independent.
 
-  window.__LAB_ANIM_VERSION = '20261207.04';
+  window.__LAB_ANIM_VERSION = '20261207.05';
 })();
