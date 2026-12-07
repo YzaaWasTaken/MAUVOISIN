@@ -73,21 +73,21 @@
 
   function applyBend(){
     bendFrame = null;
-    // Stronger bend: |velocity| 0..26px → bend 0..16px.
-    const amount = map(velocity, -26, 26, -16, 16);
+    // Stronger bend: |velocity| 0..18px → bend 0..24px.
+    const amount = map(velocity, -18, 18, -24, 24);
     const active = Math.abs(velocity) > 0.05;
     for(let gi=0; gi<groups.length; gi++){
       const chars = groups[gi], fac = factors[gi];
       for(let j=0;j<chars.length;j++){
         const t = fac[j]*amount;
-        const stretch = 1 + Math.abs(amount)*fac[j]*0.0035;
+        const stretch = 1 + Math.abs(amount)*fac[j]*0.005;
         chars[j].style.transform = active
           ? `translate3d(0,${t.toFixed(2)}px,0) scaleY(${stretch.toFixed(3)})`
           : 'translate3d(0,0,0) scaleY(1)';
       }
     }
     if(active){
-      velocity *= 0.9;   // slower decay → bend lingers a little longer
+      velocity *= 0.92;  // slower decay → the wave lingers a little longer
       bendFrame = requestAnimationFrame(applyBend);
     } else {
       velocity = 0;
@@ -105,7 +105,7 @@
   const fine = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if(fine && !reduce){
-    const LERP = 0.055;            // stronger inertia (was 0.11)
+    const LERP = 0.032;            // stronger inertia (was 0.055)
     const root = document.documentElement;
     let target = window.scrollY;
     let current = window.scrollY;
@@ -152,5 +152,5 @@
     }, {passive:true});
   }
 
-  window.__LAB_SCROLL_FX = '20261208.06';
+  window.__LAB_SCROLL_FX = '20261208.07';
 })();
