@@ -106,7 +106,7 @@
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if(fine && !reduce){
     const LERP = 0.032;            // previous feel (0.11 → 0.055 → 0.032)
-    const SENSITIVITY = 0.5;       // one wheel notch travels half as far
+    const SENSITIVITY = 1;         // 1 = raw wheel delta (tested value)
     const root = document.documentElement;
     let target = window.scrollY;
     let current = window.scrollY;
@@ -137,8 +137,23 @@
       requestAnimationFrame(frame);
     }
 
+    // Inside the app there are panels that scroll on their own (article reader,
+    // sidebar tag lists, modals, media viewer). Hijacking the wheel there would
+    // scroll the page behind them instead, so leave those to the browser.
+    function scrollableAncestor(node){
+      while(node && node !== document.body && node !== document.documentElement){
+        if(node.nodeType === 1){
+          const oy = getComputedStyle(node).overflowY;
+          if((oy === 'auto' || oy === 'scroll') && node.scrollHeight > node.clientHeight + 2) return node;
+        }
+        node = node.parentElement;
+      }
+      return null;
+    }
+
     window.addEventListener('wheel', e => {
       if(e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      if(scrollableAncestor(e.target)) return;
       e.preventDefault();
       const now = performance.now();
       if(now - lastInput > 200) target = current = window.scrollY;
@@ -313,5 +328,5 @@
     };
   }
 
-  window.__LAB_SCROLL_FX = '20261208.16';
+  window.__LAB_SCROLL_FX = '20261208.17';
 })();
