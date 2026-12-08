@@ -179,5 +179,99 @@
     alignExpand();
   }
 
-  window.__LAB_SCROLL_FX = '20261208.09';
+  /* ---------- 4. Lead-in face: idle blink + occasional gaze shift ----------
+     Both moves are measured from the two reference films (1000x1000, 9 fps):
+
+       blink (26 frames)  eyes keep their bottom edge and close downwards —
+                          full → 0.61 → shut → 0.61 → full, ~0.44 s in total.
+
+       gaze  (31 frames)  both eyes end up 38/1000 = 3.8% of the face to the
+                          side. The important detail: the eyes are SHUT while
+                          they travel (closed frame before, moved frame after),
+                          so the jump is always hidden behind a blink. The
+                          hold is ~2 s with one blink in the middle, and the
+                          return trip is masked the same way.
+
+     One blink rolls the gaze with 25% probability, so the face stays calm. */
+  const faceEl = squareEl && squareEl.querySelector('.lab-stage__face');
+  const eyeEls = faceEl ? [...faceEl.querySelectorAll('.lab-face__eye')] : [];
+  if(eyeEls.length){
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const rnd = (a,b) => a + Math.random()*(b-a);
+    const wait = ms => new Promise(r => window.setTimeout(r, ms));
+    const GAZE_CHANCE = 0.26;
+    const GAZE_SHIFT = 0.038;   // 38 / 1000 from the reference film
+    const HALF = 0.61;          // squashed height of the intermediate frames
+    let gx = 0, sy = 1, busy = false, timer = 0;
+
+    const apply = () => {
+      const tf = `translate3d(${gx}px,0,0) scaleY(${sy})`;
+      // scaleY(0) still leaves a 1-device-pixel hairline on the compositor;
+      // the reference film has the eyes completely gone when shut.
+      const gone = sy <= 0.01 ? 'hidden' : '';
+      for(const e of eyeEls){ e.style.transform = tf; e.style.visibility = gone; }
+    };
+    // ms = 0 means "place instantly" (used while the eyes are shut)
+    const step = (nextSy, ms, curve) => {
+      for(const e of eyeEls){
+        e.style.transition = ms ? `transform ${ms}ms ${curve || 'linear'}` : 'none';
+      }
+      sy = nextSy; apply();
+    };
+
+    async function blink(){
+      step(HALF, 110);
+      await wait(112);
+      step(0, 105);
+      await wait(112);
+      step(HALF, 100);
+      await wait(104);
+      step(1, 145, 'cubic-bezier(.3,.7,.4,1)');
+      await wait(150);
+    }
+
+    async function gaze(){
+      if(busy) return;
+      busy = true;
+      const w = squareEl.clientWidth || 80;
+      const dir = Math.random() < 0.5 ? -1 : 1;
+
+      step(HALF, 110); await wait(112);
+      step(0, 105);    await wait(112);          // eyes shut
+      step(0, 0); gx = dir * w * GAZE_SHIFT; apply();   // travel unseen
+      step(HALF, 100); await wait(104);
+      step(1, 145, 'cubic-bezier(.3,.7,.4,1)'); await wait(150);
+
+      await wait(rnd(800, 1150));                 // hold the new focus
+      await blink();                              // blink without moving back
+      await wait(rnd(700, 1000));
+
+      step(HALF, 110); await wait(112);           // masked ride home
+      step(0, 105);    await wait(112);
+      step(0, 0); gx = 0; apply();
+      step(HALF, 100); await wait(104);
+      step(1, 145, 'cubic-bezier(.3,.7,.4,1)'); await wait(150);
+
+      busy = false;
+    }
+
+    async function cycle(){
+      if(!document.hidden && !busy){
+        await blink();
+        if(Math.random() < GAZE_CHANCE) await gaze();
+      }
+      timer = window.setTimeout(cycle, rnd(2800, 6200));
+    }
+
+    apply();
+    if(!reduced) timer = window.setTimeout(cycle, rnd(1500, 3000));
+
+    // manual hooks (also used by the headless checks)
+    window.__LAB_FACE = {
+      blink, gaze,
+      state: () => ({gx:+gx.toFixed(2), sy:+sy.toFixed(3), busy})
+    };
+  }
+
+  window.__LAB_SCROLL_FX = '20261208.11';
 })();

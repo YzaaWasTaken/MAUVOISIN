@@ -21,11 +21,24 @@
       the scramble reveal's `.lab-char` spans. */
 .fx-char{display:inline-block;will-change:transform;transform:translate3d(0,0,0)}
 
-/* 4) Lead-in face: drop the grey square behind the eyes/mouth and use the
-      cut-out artwork instead. The PNG is 1000x1000, the exact same square
-      canvas as the original face, so the visual size stays identical. */
-.lab-stage__square{
-  background:transparent url('lab-face.png') center center/100% 100% no-repeat!important;
-}
+/* 4) Lead-in face: keep the cut-out look (no grey square behind the eyes)
+      but rebuild the eyes/mouth as DOM nodes so they can blink and look
+      around. Geometry and colours are measured from the 1000x1000 artwork,
+      so the static frame is pixel-identical to the PNG it replaces. */
+.lab-stage__square{background:transparent!important}
 .lab-stage__square .lab-face__eye,
-.lab-stage__square .lab-face__mouth{display:none!important}
+.lab-stage__square .lab-face__mouth{display:block!important}
+
+.lab-face__eye{
+  background:#d8d8d8;
+  /* the reference film closes the eye downwards: bottom edge stays put,
+     the top edge travels down (222 → 276 → gone) */
+  transform-origin:50% 100%;
+  will-change:transform;
+}
+.lab-face__eye--l{left:12.5%;top:22.2%;width:13%;height:13.9%}
+.lab-face__eye--r{left:60.9%;top:22.2%;width:13%;height:13.9%}
+.lab-face__mouth{
+  background:#ffc04f;
+  left:9.3%;top:56.9%;width:65.3%;height:19.8%;
+}
