@@ -105,7 +105,8 @@
   const fine = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if(fine && !reduce){
-    const LERP = 0.021;            // heavier glide (0.11 → 0.055 → 0.032 → 0.021)
+    const LERP = 0.032;            // previous feel (0.11 → 0.055 → 0.032)
+    const SENSITIVITY = 0.5;       // one wheel notch travels half as far
     const root = document.documentElement;
     let target = window.scrollY;
     let current = window.scrollY;
@@ -117,11 +118,7 @@
 
     function frame(){
       current += (target - current) * LERP;
-      // A pure exponential crawls for seconds over the last few pixels (a 600px
-      // flick took 6s to settle). Give the tail a small constant push so the
-      // glide stays heavy but still lands.
-      if(Math.abs(target - current) < 8) current += Math.sign(target - current) * 1.1;
-      if(Math.abs(target - current) < 0.6){ current = target; running = false; }
+      if(Math.abs(target - current) < 0.4){ current = target; running = false; }
       const next = Math.round(current);
       window.scrollTo(0, next);
       if(!running && restoreBehavior !== null){
@@ -146,8 +143,8 @@
       const now = performance.now();
       if(now - lastInput > 200) target = current = window.scrollY;
       lastInput = now;
-      const delta = e.deltaMode === 1 ? e.deltaY*16 : e.deltaMode === 2 ? e.deltaY*window.innerHeight : e.deltaY;
-      target = clamp(target + delta, 0, maxScroll());
+      const raw = e.deltaMode === 1 ? e.deltaY*16 : e.deltaMode === 2 ? e.deltaY*window.innerHeight : e.deltaY;
+      target = clamp(target + raw * SENSITIVITY, 0, maxScroll());
       start();
     }, {passive:false});
 
@@ -316,5 +313,5 @@
     };
   }
 
-  window.__LAB_SCROLL_FX = '20261208.15';
+  window.__LAB_SCROLL_FX = '20261208.16';
 })();
