@@ -105,7 +105,7 @@
   const fine = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if(fine && !reduce){
-    const LERP = 0.032;            // stronger inertia (was 0.055)
+    const LERP = 0.021;            // heavier glide (0.11 → 0.055 → 0.032 → 0.021)
     const root = document.documentElement;
     let target = window.scrollY;
     let current = window.scrollY;
@@ -117,7 +117,11 @@
 
     function frame(){
       current += (target - current) * LERP;
-      if(Math.abs(target - current) < 0.4){ current = target; running = false; }
+      // A pure exponential crawls for seconds over the last few pixels (a 600px
+      // flick took 6s to settle). Give the tail a small constant push so the
+      // glide stays heavy but still lands.
+      if(Math.abs(target - current) < 8) current += Math.sign(target - current) * 1.1;
+      if(Math.abs(target - current) < 0.6){ current = target; running = false; }
       const next = Math.round(current);
       window.scrollTo(0, next);
       if(!running && restoreBehavior !== null){
@@ -152,31 +156,70 @@
     }, {passive:true});
   }
 
-  /* ---------- 3. Keep the growing panel locked to the face ----------
-     lab-animations.js pins #labExpand at the face's ORIGINAL box and only
-     scales it, while #labWord (face + wordmark) translates/scales on scroll.
-     That is why the two squares drift apart. Follow the face's live position
-     so the expanding panel grows from where the face actually is. */
+  /* ---------- 3. Growing panel: the icon's square, filled out ----------
+     lab-animations.js pins #labExpand at the face's original box and scales it
+     with a reach measured from THAT box, while #labWord (icon + wordmark)
+     translates up 14vh and scales 1.55 on scroll. That leaves white stripes on
+     the right and at the bottom: the icon drifts away from the pinned panel, so
+     the panel stops covering the viewport exactly when the marquee is at full
+     opacity (measured before the fix: right edge 883 of 1080).
+
+     Rule used here:
+       · the panel centre is always the icon's LIVE centre → the icon stays in
+         the middle of the black square at every growth step;
+       · the size is measured from that live centre to the farthest viewport
+         edge, so at grow 1 it covers the screen with a 2% bleed no matter how
+         far the word has drifted;
+       · the fill finishes at p ≈ 0.52, before the marquee fades in (it used to
+         finish at p = 1, which is why the letters were clipped by the panel). */
   const stageInner = document.getElementById('labStageInner');
   const squareEl = document.getElementById('labSquare');
   const expandEl = document.getElementById('labExpand');
-  if(stageInner && squareEl && expandEl){
-    function alignExpand(){
+  const stageEl = document.getElementById('labStage');
+  if(stageInner && squareEl && expandEl && stageEl){
+    let span = Math.max(1, stageEl.offsetHeight - window.innerHeight);
+    const measureSpan = () => {
+      span = Math.max(1, stageEl.offsetHeight - window.innerHeight);
+    };
+
+    function placePanel(){
       const ir = stageInner.getBoundingClientRect();
       const sr = squareEl.getBoundingClientRect();
-      const ew = parseFloat(expandEl.style.width)  || expandEl.offsetWidth;
-      const eh = parseFloat(expandEl.style.height) || expandEl.offsetHeight;
-      // scale() keeps the element centre fixed, so align centres (not corners).
-      // Event-driven (not every frame) to avoid forced layout while scrolling.
-      expandEl.style.left = `${sr.left - ir.left + (sr.width  - ew)/2}px`;
-      expandEl.style.top  = `${sr.top  - ir.top  + (sr.height - eh)/2}px`;
+      // untransformed box of the panel, owned by lab-animations.js
+      const bw = parseFloat(expandEl.style.width)  || expandEl.offsetWidth  || 1;
+      const bh = parseFloat(expandEl.style.height) || expandEl.offsetHeight || 1;
+      const p = Math.min(1, Math.max(0, window.scrollY / span));
+      const grow = Math.min(1, Math.max(0, (p - 0.12) / 0.40));
+      const filled = 0.52;   // grow === 1 from here on
+
+      const cx = sr.left - ir.left + sr.width  / 2;   // live icon centre
+      const cy = sr.top  - ir.top  + sr.height / 2;
+      // farthest edge from that centre, doubled → full cover once grown
+      const coverW = 2 * Math.max(cx, ir.width  - cx) * 1.02;
+      const coverH = 2 * Math.max(cy, ir.height - cy) * 1.02;
+      const w = sr.width  + (coverW - sr.width ) * grow;
+      const h = sr.height + (coverH - sr.height) * grow;
+
+      expandEl.style.left = `${cx - bw / 2}px`;
+      expandEl.style.top  = `${cy - bh / 2}px`;
+      expandEl.style.transform = `scale(${(w / bw).toFixed(4)}, ${(h / bh).toFixed(4)})`;
+
+      // The marquee is full-bleed and its colour matches the page background, so
+      // any letter outside the panel is simply chopped off. Show it only after
+      // the panel has filled the screen.
+      if(marquee){
+        const op = Math.min(1, Math.max(0, (p - filled) / 0.28));
+        marquee.style.opacity = op.toFixed(3);
+      }
     }
-    // lab-animations.js registers its scroll handler first, so by the time
-    // ours runs, word.style.transform (and thus the face rect) is up to date.
-    window.addEventListener('scroll', alignExpand, {passive:true});
-    window.addEventListener('resize', alignExpand);
-    document.fonts?.ready.then(alignExpand);
-    alignExpand();
+
+    // lab-animations.js registers its handlers first, so by the time ours run,
+    // word.style.transform (and therefore the icon rect) is already up to date.
+    window.addEventListener('scroll', placePanel, {passive:true});
+    window.addEventListener('resize', () => { measureSpan(); placePanel(); });
+    document.fonts?.ready.then(placePanel);
+    measureSpan();
+    placePanel();
   }
 
   /* ---------- 4. Lead-in face: idle blink + occasional gaze shift ----------
@@ -273,5 +316,5 @@
     };
   }
 
-  window.__LAB_SCROLL_FX = '20261208.11';
+  window.__LAB_SCROLL_FX = '20261208.15';
 })();
