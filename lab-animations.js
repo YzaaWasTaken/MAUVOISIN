@@ -337,7 +337,7 @@
     return Math.max(0, anchor.getBoundingClientRect().top + window.scrollY);
   }
 
-  function fitBottomSpace() {
+  function fitBottomSpace(holdY) {
     if (!spacer) return;
     const target = viewScrollTarget();
     if (target === null) return;
@@ -347,9 +347,35 @@
     // views have different heights. Subtract our own contribution instead.
     const base = document.documentElement.scrollHeight - current;
     const viewport = window.innerHeight;
-    const needed = Math.max(0, target + viewport - base, window.scrollY + viewport - base);
+    const needed = Math.max(0, target + viewport - base,
+                            window.scrollY + viewport - base,
+                            (holdY || 0) + viewport - base);
     const next = Math.max(0, Math.round(needed));
     if (next !== Math.round(current)) spacer.style.height = `${next}px`;
+  }
+
+  // Gallery re-renders (filter / reset / column change / item resize / delete)
+  // replace the item list in one synchronous update. When the incoming list is
+  // shorter the document momentarily shrinks and the browser CLAMPS scrollY
+  // before this MutationObserver can top the spacer back up. The spacer then
+  // correctly restores the document height, but nobody restores the position —
+  // so the view drops by exactly that amount and a strip of the lead-in panel
+  // stays visible above the filter bar. MutationObserver runs as a microtask,
+  // before the clamp's scroll event, so lastY still holds the real position.
+  function keepViewAligned() {
+    const held = lastY;
+    fitBottomSpace(held);
+    const target = viewScrollTarget();
+    if (target === null || held < target - 8) return;   // still on the lead-in
+    if (Math.abs(window.scrollY - held) <= 1) return;
+    const root = document.documentElement;
+    const previous = root.style.scrollBehavior;
+    root.style.scrollBehavior = 'auto';
+    window.scrollTo(0, Math.min(held, Math.max(0, root.scrollHeight - window.innerHeight)));
+    root.style.scrollBehavior = previous;
+    // Inertial glide keeps its own current/target; sync it so it cannot pull
+    // the view back to the clamped position on the next frame.
+    if (typeof window.__LAB_SCROLL_FX_SYNC === 'function') window.__LAB_SCROLL_FX_SYNC(held);
   }
 
   // Mobile browsers can change their visible height right after a nav tap
@@ -393,7 +419,7 @@
   measureSquare();
   fitBottomSpace();
   document.fonts?.ready.then(() => { measureSquare(); fitBottomSpace(); });
-  if (gallery) new MutationObserver(() => fitBottomSpace()).observe(gallery, { childList: true });
+  if (gallery) new MutationObserver(keepViewAligned).observe(gallery, { childList: true });
   window.addEventListener('resize', () => { measureSquare(); fitBottomSpace(); onScroll(); alignAfterNav(); });
   if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { fitBottomSpace(); alignAfterNav(); });
 
@@ -538,5 +564,5 @@
   // View restore is handled synchronously by app.js / deploy.js before this
   // file runs, so the fixed lead-in page and the active module stay independent.
 
-  window.__LAB_ANIM_VERSION = '20261207.11';
+  window.__LAB_ANIM_VERSION = '20261216.01';
 })();

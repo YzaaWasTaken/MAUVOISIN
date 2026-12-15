@@ -137,6 +137,15 @@
       requestAnimationFrame(frame);
     }
 
+    // lab-animations.js restores scrollY after a gallery re-render clamps it.
+    // Keep this scroller's own state in step, otherwise the next frame of an
+    // in-flight glide would drag the view back down to the clamped position.
+    window.__LAB_SCROLL_FX_SYNC = y => {
+      target = Math.max(0, Math.min(y, maxScroll()));
+      current = target;
+      if(restoreBehavior !== null){ root.style.scrollBehavior = restoreBehavior; restoreBehavior = null; }
+    };
+
     // Inside the app there are panels that scroll on their own (article reader,
     // sidebar tag lists, modals, media viewer). Hijacking the wheel there would
     // scroll the page behind them instead, so leave those to the browser.
@@ -328,5 +337,5 @@
     };
   }
 
-  window.__LAB_SCROLL_FX = '20261214.01';
+  window.__LAB_SCROLL_FX = '20261216.01';
 })();
