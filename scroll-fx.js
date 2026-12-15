@@ -104,6 +104,17 @@
   /* ---------- 2. Lenis-style inertial scrolling ---------- */
   const fine = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // While a sheet is focused (ABOUT desk focus view), the wheel belongs to
+  // that sheet's own zoom. The page behind it must stay completely still —
+  // the user has to exit back to the desk before the background can scroll.
+  const focusLock = () => !!document.querySelector('.sheet.is-focused');
+  // Same for keyboard scrolling (arrows / page keys / space), on every pointer
+  // type, not just the ones that get the inertial glide.
+  window.addEventListener('keydown', e => {
+    if(!focusLock()) return;
+    if(e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(e.key)) e.preventDefault();
+  }, {passive:false});
   if(fine && !reduce){
     const LERP = 0.032;            // previous feel (0.11 → 0.055 → 0.032)
     const SENSITIVITY = 1;         // 1 = raw wheel delta (tested value)
@@ -117,6 +128,15 @@
     const maxScroll = () => Math.max(0, root.scrollHeight - window.innerHeight);
 
     function frame(){
+      if(focusLock()){
+        current = target = window.scrollY;   // stop any in-flight glide
+        running = false;
+        if(restoreBehavior !== null){
+          root.style.scrollBehavior = restoreBehavior;
+          restoreBehavior = null;
+        }
+        return;
+      }
       current += (target - current) * LERP;
       if(Math.abs(target - current) < 0.4){ current = target; running = false; }
       const next = Math.round(current);
@@ -163,6 +183,15 @@
     window.addEventListener('wheel', e => {
       if(e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
       if(scrollableAncestor(e.target)) return;
+      // deploy.js / app.js consume the wheel on #aboutDesk (focus zoom) and on
+      // zoomable images. preventDefault() stops native scrolling but NOT this
+      // listener, so without the check below the inertial glide would still
+      // drag the page up behind the focused sheet. Also covers non-zoomable
+      // sticky/archive sheets, whose desk handler returns early.
+      if(e.defaultPrevented || focusLock()){
+        e.preventDefault();
+        return;
+      }
       e.preventDefault();
       const now = performance.now();
       if(now - lastInput > 200) target = current = window.scrollY;
@@ -337,5 +366,5 @@
     };
   }
 
-  window.__LAB_SCROLL_FX = '20261216.01';
+  window.__LAB_SCROLL_FX = '20261216.02';
 })();
