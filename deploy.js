@@ -3185,11 +3185,21 @@ async function init(){
   initReorderHandlers();
 
   let wasMobile = isMobileLayout();
+  // Mobile browsers fire resize every time the address bar collapses/expands
+  // while scrolling. Only a width / breakpoint change can alter the gallery
+  // columns. Rebuilding on a height-only resize empties #gallery and replays
+  // the fade-in (plus re-decodes every image), which reads as the projects page
+  // "refreshing" over and over during a swipe.
+  let lastLayoutWidth = document.documentElement.clientWidth;
   window.addEventListener('resize', () => {
+    const w = document.documentElement.clientWidth;
+    const mobile = isMobileLayout();
+    if(w === lastLayoutWidth && mobile === wasMobile) return;
+    lastLayoutWidth = w;
     computeUnit();
     renderProjects();
-    if(isMobileLayout() !== wasMobile){
-      wasMobile = isMobileLayout();
+    if(mobile !== wasMobile){
+      wasMobile = mobile;
       if(APP.view === 'about') renderSheets();
     }
   });

@@ -299,7 +299,13 @@
     scrollFrame = requestAnimationFrame(step);
   }
   ['wheel', 'touchstart', 'keydown'].forEach(type => {
-    window.addEventListener(type, stopScrollAnim, { passive: true });
+    window.addEventListener(type, () => {
+      stopScrollAnim();
+      // Once the user starts scrolling, the nav alignment window is over.
+      // Otherwise a toolbar-height resize would keep snapping the view back to
+      // the header mid-swipe (felt as the page "resetting" itself).
+      navAlignUntil = 0;
+    }, { passive: true });
   });
 
   const offsetIn = (el, parent) => {
@@ -366,7 +372,12 @@
     const held = lastY;
     fitBottomSpace(held);
     const target = viewScrollTarget();
-    if (target === null || held < target - 8) return;   // still on the lead-in
+    // The gallery re-renders while the projects view is on screen. The user may
+    // have scrolled up just enough to see the filter bar (it is no longer flush
+    // with the header) — the browser STILL clamps scrollY when the list shrinks,
+    // so the held position has to be restored in that case too. Only skip when
+    // the whole view is off-screen, i.e. genuinely on the lead-in page.
+    if (target === null || held + window.innerHeight < target) return;
     if (Math.abs(window.scrollY - held) <= 1) return;
     const root = document.documentElement;
     const previous = root.style.scrollBehavior;
@@ -420,8 +431,20 @@
   fitBottomSpace();
   document.fonts?.ready.then(() => { measureSquare(); fitBottomSpace(); });
   if (gallery) new MutationObserver(keepViewAligned).observe(gallery, { childList: true });
-  window.addEventListener('resize', () => { measureSquare(); fitBottomSpace(); onScroll(); alignAfterNav(); });
-  if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { fitBottomSpace(); alignAfterNav(); });
+  // On mobile the toolbar collapse fires BOTH resize and visualViewport.resize
+  // (sometimes once per animation frame). Coalesce them: each handler reads
+  // layout synchronously (measureSquare / viewScrollTarget) and writes the
+  // spacer height, so running it twice per frame forces reflow while scrolling.
+  let resizeFrame = 0;
+  const onResize = () => {
+    if (resizeFrame) return;
+    resizeFrame = requestAnimationFrame(() => {
+      resizeFrame = 0;
+      measureSquare(); fitBottomSpace(); onScroll(); alignAfterNav();
+    });
+  };
+  window.addEventListener('resize', onResize);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize);
 
   // Clicking the lead-in wordmark or a header item jumps into that view.
   function jumpToView(view) {
@@ -564,5 +587,5 @@
   // View restore is handled synchronously by app.js / deploy.js before this
   // file runs, so the fixed lead-in page and the active module stay independent.
 
-  window.__LAB_ANIM_VERSION = '20261216.01';
+  window.__LAB_ANIM_VERSION = '20261220.01';
 })();

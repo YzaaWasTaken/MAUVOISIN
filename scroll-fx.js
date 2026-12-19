@@ -266,7 +266,13 @@
     // lab-animations.js registers its handlers first, so by the time ours run,
     // word.style.transform (and therefore the icon rect) is already up to date.
     window.addEventListener('scroll', placePanel, {passive:true});
-    window.addEventListener('resize', () => { measureSpan(); placePanel(); });
+    // Mobile toolbar resize fires many times per gesture; placePanel reads
+    // several rects, so coalesce to one layout pass per frame.
+    let resizeFrame = 0;
+    window.addEventListener('resize', () => {
+      if(resizeFrame) return;
+      resizeFrame = requestAnimationFrame(() => { resizeFrame = 0; measureSpan(); placePanel(); });
+    });
     document.fonts?.ready.then(placePanel);
     measureSpan();
     placePanel();
@@ -366,5 +372,5 @@
     };
   }
 
-  window.__LAB_SCROLL_FX = '20261216.02';
+  window.__LAB_SCROLL_FX = '20261220.01';
 })();
