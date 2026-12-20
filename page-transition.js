@@ -13,7 +13,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '20261220.09';
+  const VERSION = '20261220.11';
   if (window.__PT_VERSION === VERSION) return;
   window.__PT_VERSION = VERSION;
 
@@ -40,8 +40,14 @@
     '.pt-img-wrap{position:relative;display:block;width:100%;height:100%}',
     '.pt-img-wrap .pt-ph{z-index:6}',
     '.pt-img-wrap.is-arch{width:auto;height:auto;display:inline-block;min-width:min(52vw,420px);min-height:min(52vh,420px)}',
-    /* full-screen viewer media: width fills the column, height grows with the image */
-    '.pt-img-wrap.is-viewer{height:auto;min-height:min(55vh,420px)}',
+    /* full-screen viewer media: width fills the column, height grows with the image.
+       min-height is ONLY a loading aid; it is removed once decoded so the media
+       list gap stays even (otherwise short images leave uneven blank space). */
+    '.pt-img-wrap.is-viewer{height:auto}',
+    '.pt-img-wrap.is-viewer.is-loading{min-height:min(55vh,420px)}',
+    /* viewer placeholder border hugs the frame edge so the gap between
+       placeholders matches the 12px gap between the real images. */
+    '.pt-img-wrap.is-viewer .pt-ph::before{inset:0}',
     '.archive-viewer img{position:relative;z-index:1}'
   ].join('');
   const st = document.createElement('style');
@@ -334,12 +340,22 @@
       let settled = false;
 
       const ensureParts = () => {
-        if (!parts) parts = addPlaceholder(host, mode);
+        if (!parts) {
+          // only stretch the viewer wrapper while a placeholder is actually
+          // on screen; fast paths never call this, so they stay natural-height.
+          if (host && host.classList && host.classList.contains('is-viewer')) {
+            host.classList.add('is-loading');
+          }
+          parts = addPlaceholder(host, mode);
+        }
         return parts;
       };
       const done = () => {
         if (settled) return;
         settled = true;
+        // release the viewer's loading-only min-height so each image returns
+        // to its natural height and the media-list gap stays even.
+        if (host && host.classList) host.classList.remove('is-loading');
         const p = ensureParts();
         const wait = Math.max(0, MIN_PH - (performance.now() - started));
         setTimeout(() => finish(p, mode), wait);
@@ -347,9 +363,12 @@
       const onReady = () => {
         if (settled) return;
         whenDecoded(img, () => {
-          // already decoded fast (cache/hit): never show a placeholder for ABOUT
+          // already decoded fast (cache/hit): never show a placeholder.
+          // Also release the viewer's loading-only min-height here, otherwise
+          // a fast path that skips done() would leave the wrapper stretched.
           if (lazy && performance.now() - started < DEFER_MS && !parts) {
             settled = true;
+            if (host && host.classList) host.classList.remove('is-loading');
             return;
           }
           done();
@@ -404,7 +423,9 @@
           wrap.className = 'pt-img-wrap is-viewer';
           img.parentNode.insertBefore(wrap, img);
           wrap.appendChild(img);
-          attach(img, wrap, 'reveal');
+          // lazy: only show the black yzaaing placeholder + arc reveal when the
+          // image is genuinely slow. Cache hits / instant decode show straight.
+          attach(img, wrap, 'reveal', true);
         });
       };
       new MutationObserver(mutations => {
