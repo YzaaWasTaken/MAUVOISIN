@@ -2,8 +2,8 @@
  * page-transition.js — Codrops sketch 021 style SVG path transition
  * Lab-only module. Menu-to-menu navigation (PROJECTS / ABOUT / ARTICLES)
  * plays the SVG path transition; the MAUVOISIN logo keeps its original
- * slide-to-top relation. Gallery images get a "yzaaing" loading placeholder
- * that reveals through the same path animation.
+ * slide-to-top relation. Gallery images get a black loading placeholder with
+ * a light "yzaaing" label that reveals through the same codrops 021 path animation.
  * The overlay sits BELOW the header/filterbar/footer so neither the menu nor
  * the Now Playing bar is ever covered. Rapid repeat clicks progressively
  * shorten the transition (floor 200ms); an idle gap restores the original speed.
@@ -11,7 +11,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '20261220.06';
+  const VERSION = '20261220.07';
   if (window.__PT_VERSION === VERSION) return;
   window.__PT_VERSION = VERSION;
 
@@ -26,14 +26,14 @@
     '#ptOverlay.is-on{opacity:1}',
     '#ptOverlay .pt-overlay__path{fill:var(--bg)}',
     '.pt-ph{position:absolute;inset:0;z-index:6;display:flex;align-items:center;',
-    'justify-content:center;background:var(--surface);transition:opacity .4s var(--ease);pointer-events:none}',
-    '.pt-ph::before{content:"";position:absolute;inset:10px;border:1px solid var(--line-2)}',
+    'justify-content:center;background:#0a0a0a;transition:opacity .4s var(--ease);pointer-events:none}',
+    '.pt-ph::before{content:"";position:absolute;inset:10px;border:1px solid rgba(255,255,255,.18)}',
     '.pt-ph__label{position:relative;font-size:10px;letter-spacing:.22em;text-transform:uppercase;',
-    'color:var(--fg-dim);white-space:nowrap;animation:ptBlink 1.1s steps(1,end) infinite}',
+    'color:#ececec;white-space:nowrap;animation:ptBlink 1.1s steps(1,end) infinite}',
     '@keyframes ptBlink{0%,60%{opacity:1}61%,100%{opacity:.35}}',
     '.pt-ph.is-done{opacity:0}',
     '.pt-reveal{position:absolute;inset:0;z-index:5;width:100%;height:100%;pointer-events:none}',
-    '.pt-reveal path{fill:var(--surface)}'
+    '.pt-reveal path{fill:#0a0a0a}'
   ].join('');
   const st = document.createElement('style');
   st.id = 'ptStyle';
@@ -283,8 +283,11 @@
       const reveal = () => {
         if (ph.dataset.done) return;
         ph.dataset.done = '1';
+        // codrops 021 step2: full → in-between curve → unfilled, top edge rises away
+        tween(rp, P.s2f, P.s2c, 180, E.sineIn, () => {
+          tween(rp, P.s2c, P.s2u, 640, E.p4out, () => { if (svg.parentNode) svg.remove(); });
+        });
         ph.classList.add('is-done');
-        tween(rp, P.s2f, P.s2u, 620, E.p4out, () => { if (svg.parentNode) svg.remove(); });
         setTimeout(() => { if (ph.parentNode) ph.remove(); }, 450);
       };
 
