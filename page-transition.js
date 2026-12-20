@@ -2,8 +2,10 @@
  * page-transition.js — Codrops sketch 021 style SVG path transition
  * Lab-only module. Menu-to-menu navigation (PROJECTS / ABOUT / ARTICLES)
  * plays the SVG path transition; the MAUVOISIN logo keeps its original
- * slide-to-top relation. Gallery images get a black loading placeholder with
- * a light "yzaaing" label that reveals through the same codrops 021 path animation.
+ * slide-to-top relation. Gallery grid + full-screen viewer images get a black
+ * loading placeholder with a light "yzaaing" label that reveals through the
+ * same codrops 021 path animation. ABOUT images only show a placeholder when
+ * they actually need to load (cached / instant images skip the animation).
  * The overlay sits BELOW the header/filterbar/footer so neither the menu nor
  * the Now Playing bar is ever covered. Rapid repeat clicks progressively
  * shorten the transition (floor 200ms); an idle gap restores the original speed.
@@ -11,7 +13,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '20261220.08';
+  const VERSION = '20261220.09';
   if (window.__PT_VERSION === VERSION) return;
   window.__PT_VERSION = VERSION;
 
@@ -38,6 +40,8 @@
     '.pt-img-wrap{position:relative;display:block;width:100%;height:100%}',
     '.pt-img-wrap .pt-ph{z-index:6}',
     '.pt-img-wrap.is-arch{width:auto;height:auto;display:inline-block;min-width:min(52vw,420px);min-height:min(52vh,420px)}',
+    /* full-screen viewer media: width fills the column, height grows with the image */
+    '.pt-img-wrap.is-viewer{height:auto;min-height:min(55vh,420px)}',
     '.archive-viewer img{position:relative;z-index:1}'
   ].join('');
   const st = document.createElement('style');
@@ -256,8 +260,11 @@
   }
 
   /* ---------- image loading placeholder + reveal ----------
-   * PROJECTS gallery: black placeholder + codrops 021 arc reveal.
-   * ABOUT sheet / archive images: black placeholder + plain fade-out.
+   * PROJECTS gallery grid + full-screen viewer: black placeholder + codrops
+   * 021 arc reveal (always shown — this is the requested visual effect).
+   * ABOUT sheet / archive images: black placeholder + plain fade-out, but
+   * only when the image actually takes time to load. Cached / instant images
+   * skip the placeholder entirely (no empty-window flash on repeat views).
    * Both wait for img.decode() — the `load` event fires as soon as bytes
    * arrive, but a big image is still being painted line-by-line at that
    * point. decode() resolves only once the bitmap is actually renderable,
@@ -265,7 +272,8 @@
    */
   function setupImageReveal() {
     const seen = new WeakSet();
-    const MIN_PH = 240; // keep the placeholder perceptible even for cached images
+    const MIN_PH = 240;   // keep the placeholder perceptible even for cached images
+    const DEFER_MS = 90;  // ABOUT: decoded within this window -> no placeholder at all
 
     function whenDecoded(img, cb) {
       let fired = false;
@@ -314,23 +322,52 @@
       setTimeout(() => { if (ph.parentNode) ph.remove(); }, 460);
     }
 
-    function attach(img, host, mode) {
+    /* mode: 'reveal' (codrops arc) | 'fade' (plain fade-out)
+     * lazy: when true, skip the placeholder entirely if decode() resolves
+     *       within DEFER_MS — used by ABOUT so already-loaded images never
+     *       flash an empty loading box on repeat presentation. */
+    function attach(img, host, mode, lazy) {
       if (!img || seen.has(img)) return;
       seen.add(img);
-      const parts = addPlaceholder(host, mode);
       const started = performance.now();
-      const done = () => {
-        const wait = Math.max(0, MIN_PH - (performance.now() - started));
-        setTimeout(() => finish(parts, mode), wait);
+      let parts = null;
+      let settled = false;
+
+      const ensureParts = () => {
+        if (!parts) parts = addPlaceholder(host, mode);
+        return parts;
       };
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        const p = ensureParts();
+        const wait = Math.max(0, MIN_PH - (performance.now() - started));
+        setTimeout(() => finish(p, mode), wait);
+      };
+      const onReady = () => {
+        if (settled) return;
+        whenDecoded(img, () => {
+          // already decoded fast (cache/hit): never show a placeholder for ABOUT
+          if (lazy && performance.now() - started < DEFER_MS && !parts) {
+            settled = true;
+            return;
+          }
+          done();
+        });
+      };
+
+      if (!lazy) ensureParts(); // PROJECTS: always show the placeholder box
+
       if (img.complete && img.naturalWidth) {
-        whenDecoded(img, done);
+        onReady();
       } else {
-        img.addEventListener('load', () => whenDecoded(img, done), { once: true });
+        // for lazy images, only create the placeholder if loading is slow
+        if (lazy) setTimeout(() => { if (!settled && !parts) ensureParts(); }, DEFER_MS);
+        img.addEventListener('load', onReady, { once: true });
         img.addEventListener('error', done, { once: true });
       }
       // safety net: never leave a card black forever
-      setTimeout(() => finish(parts, mode), 15000);
+      setTimeout(() => { if (!settled) done(); }, 15000);
     }
 
     // 1) PROJECTS gallery — codrops arc reveal
@@ -350,14 +387,40 @@
       });
     }
 
-    // 2) ABOUT desk sheets — plain fade-out (media sheets, sticky scribbles, archive sheets)
+    // 2) PROJECTS full-screen viewer — codrops arc reveal, every media image.
+    // renderViewer() rebuilds #viewerInner.innerHTML on open AND on each
+    // prev/next flip, so watch the subtree for fresh .viewer__media images.
+    const viewerInner = document.getElementById('viewerInner');
+    if (viewerInner) {
+      const handleViewerNode = n => {
+        if (n.nodeType !== 1 || !n.classList) return;
+        const imgs = [];
+        if (n.tagName === 'IMG' && n.classList.contains('viewer__media')) imgs.push(n);
+        n.querySelectorAll && n.querySelectorAll('img.viewer__media').forEach(i => imgs.push(i));
+        imgs.forEach(img => {
+          if (img.__ptWrapped) return;
+          img.__ptWrapped = true;
+          const wrap = document.createElement('div');
+          wrap.className = 'pt-img-wrap is-viewer';
+          img.parentNode.insertBefore(wrap, img);
+          wrap.appendChild(img);
+          attach(img, wrap, 'reveal');
+        });
+      };
+      new MutationObserver(mutations => {
+        mutations.forEach(m => m.addedNodes.forEach(handleViewerNode));
+      }).observe(viewerInner, { childList: true, subtree: true });
+      viewerInner.querySelectorAll('img.viewer__media').forEach(img => handleViewerNode(img));
+    }
+
+    // 3) ABOUT desk sheets — plain fade-out, lazy (skip if already loaded)
     const desk = document.getElementById('aboutDesk');
     if (desk) {
       const handleSheet = n => {
         if (n.nodeType !== 1 || !n.classList || !n.classList.contains('sheet')) return;
         const inner = n.querySelector('.sheet__inner');
         const img = inner ? inner.querySelector('img') : null;
-        if (img) attach(img, inner, 'fade');
+        if (img) attach(img, inner, 'fade', true);
       };
       new MutationObserver(mutations => {
         mutations.forEach(m => m.addedNodes.forEach(handleSheet));
@@ -365,7 +428,8 @@
       desk.querySelectorAll('.sheet').forEach(handleSheet);
     }
 
-    // 3) Archive viewer big image — src swaps on page flip, re-attach each time
+    // 4) Archive viewer big image — src swaps on page flip, re-arm each time.
+    // Lazy: only show the placeholder if the page actually takes time to load.
     function watchArchive(img) {
       if (!img || img.__ptWatched) return;
       img.__ptWatched = true;
@@ -376,19 +440,30 @@
       let current = null;
       function reset() {
         if (current && current.ph.parentNode) current.ph.remove();
-        current = addPlaceholder(wrap, 'fade');
-        const parts = current;
+        current = null;
         const started = performance.now();
+        let parts = null, settled = false;
+        const ensureParts = () => {
+          if (!parts) { parts = addPlaceholder(wrap, 'fade'); current = parts; }
+        };
         const done = () => {
+          if (settled) return;
+          settled = true;
+          ensureParts();
           const wait = Math.max(0, MIN_PH - (performance.now() - started));
           setTimeout(() => finish(parts, 'fade'), wait);
         };
-        if (img.complete && img.naturalWidth) whenDecoded(img, done);
+        const onReady = () => whenDecoded(img, () => {
+          if (performance.now() - started < DEFER_MS && !parts) { settled = true; return; }
+          done();
+        });
+        if (img.complete && img.naturalWidth) onReady();
         else {
-          img.addEventListener('load', () => whenDecoded(img, done), { once: true });
+          setTimeout(() => { if (!settled && !parts) ensureParts(); }, DEFER_MS);
+          img.addEventListener('load', onReady, { once: true });
           img.addEventListener('error', done, { once: true });
         }
-        setTimeout(() => finish(parts, 'fade'), 15000);
+        setTimeout(() => { if (!settled) done(); }, 15000);
       }
       new MutationObserver(mutations => {
         mutations.forEach(m => {
