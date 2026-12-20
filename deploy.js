@@ -34,8 +34,22 @@ const APP = {
   activeBranch: null, activeFilters: [], aboutSearch: '',
   activeArticleFolder: null, activeArticle: null, articleEditMode: false,
   viewerIndex: 0, cursorX: 0, cursorY: 0,
-  deskLayouts: {} // branchId -> {x,y,rot,z,scale,ratio}[] 初始摆放快照
+  deskLayouts: {}, // branchId -> {x,y,rot,z,scale,ratio}[] 初始摆放快照
+  contact: null    // {head,note,mail} 联系方式，来自 data.json
 };
+const DEFAULT_CONTACT = {
+  head: 'Mail / social / commission enquiries.',
+  note: '爱我与犬，牧我饮溪。',
+  mail: '3360513967@qq.com'
+};
+function getContact(){
+  const c = APP.contact || {};
+  return {
+    head: (c.head != null && c.head !== '') ? c.head : DEFAULT_CONTACT.head,
+    note: (c.note != null && c.note !== '') ? c.note : DEFAULT_CONTACT.note,
+    mail: (c.mail != null && c.mail !== '') ? c.mail : DEFAULT_CONTACT.mail
+  };
+}
 const BIND_CAND = {};   // 装订候选（仅本次会话，不落库）
 let ARCHIVE_VIEW_ID = null;
 let ARCHIVE_CLOSE_TIMER = null;
@@ -2947,12 +2961,12 @@ function submitConfirm(ok){
    CONTACT
    ============================================================ */
 function openContact(){
-  const line = '3360513967@qq.com';
+  const c = getContact();
   openModal('CONTACT', `
     <div style="font-size:12px;line-height:2">
-      <p style="margin-bottom:14px">Mail / social / commission enquiries.</p>
-      <p style="margin:0 0 18px;font-family:var(--sans);font-size:12px;letter-spacing:.06em">爱我与犬，牧我饮溪。</p>
-      <div style="font-family:var(--mono);font-size:13px;letter-spacing:.08em">${esc(line)}</div>
+      <p style="margin-bottom:14px">${esc(c.head)}</p>
+      <p style="margin:0 0 18px;font-family:var(--sans);font-size:12px;letter-spacing:.06em">${esc(c.note)}</p>
+      <div style="font-family:var(--mono);font-size:13px;letter-spacing:.08em">${esc(c.mail)}</div>
     </div>
   `, `<button class="admin-btn" onclick="closeModal()">CLOSE</button>`);
 }
@@ -3156,6 +3170,7 @@ async function init(){
     APP.articles = data.articles || [];
     normalizeArticleOrder();
     APP.deskLayouts = data.deskLayouts || {};
+    APP.contact = data.contact || null;
     APP.theme = localStorage.getItem(THEME_KEY) || data.theme || 'dark';
   } catch(err) {
     console.error('Failed to load data.json:', err);
