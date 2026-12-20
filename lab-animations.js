@@ -756,9 +756,9 @@
     return ok;
   }
 
-  // Keep this transition strictly in the animation test page. editor.html also
-  // loads this file, and must retain its instant branch switching.
-  if(/(^|\/)animation-lab\.html$/i.test(location.pathname)){
+  // Enable the transition on the animation test page and the deployed site.
+  // editor.html also loads this file, and must retain instant branch switching.
+  if(/(^|\/)(animation-lab|index)\.html$/i.test(location.pathname)){
     window.MAUBranchTransition = {
       run: runDeskReveal,
       isRunning: () => deskRevealBusy
@@ -768,5 +768,5 @@
   // View restore is handled synchronously by app.js / deploy.js before this
   // file runs, so the fixed lead-in page and the active module stay independent.
 
-  window.__LAB_ANIM_VERSION = '20261220.05';
+  window.__LAB_ANIM_VERSION = '20261220.06';
 })();

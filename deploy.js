@@ -710,11 +710,22 @@ async function deleteBranch(id){
 }
 
 function selectBranch(id){
-  APP.activeBranch = id;
-  APP.aboutSearch = '';
-  const inp = document.getElementById('aboutSearch');
-  if(inp) inp.value = '';
-  renderAbout();
+  if(id === APP.activeBranch) return;
+  const from = APP.branches.findIndex(b => b.id === APP.activeBranch);
+  const to = APP.branches.findIndex(b => b.id === id);
+  const direction = to > from ? 'next' : 'prev';
+  const apply = () => {
+    APP.activeBranch = id;
+    APP.aboutSearch = '';
+    const inp = document.getElementById('aboutSearch');
+    if(inp) inp.value = '';
+    renderAbout();
+  };
+  // animation/deploy 版共用遮幕模块；editor 版没有该模块，保持即时切换。
+  if(window.MAUBranchTransition && window.MAUBranchTransition.run){
+    return window.MAUBranchTransition.run(direction, apply);
+  }
+  return apply();
 }
 
 /* 手机端：沿用桌面坐标体系，仅按比例映射显示，保证可拖动且布局不丢。
