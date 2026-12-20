@@ -11,7 +11,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '20261220.07';
+  const VERSION = '20261220.08';
   if (window.__PT_VERSION === VERSION) return;
   window.__PT_VERSION = VERSION;
 
@@ -33,7 +33,12 @@
     '@keyframes ptBlink{0%,60%{opacity:1}61%,100%{opacity:.35}}',
     '.pt-ph.is-done{opacity:0}',
     '.pt-reveal{position:absolute;inset:0;z-index:5;width:100%;height:100%;pointer-events:none}',
-    '.pt-reveal path{fill:#0a0a0a}'
+    '.pt-reveal path{fill:#0a0a0a}',
+    /* ABOUT sheet / archive images: same placeholder, plain fade-out (no codrops path) */
+    '.pt-img-wrap{position:relative;display:block;width:100%;height:100%}',
+    '.pt-img-wrap .pt-ph{z-index:6}',
+    '.pt-img-wrap.is-arch{width:auto;height:auto;display:inline-block;min-width:min(52vw,420px);min-height:min(52vh,420px)}',
+    '.archive-viewer img{position:relative;z-index:1}'
   ].join('');
   const st = document.createElement('style');
   st.id = 'ptStyle';
@@ -250,18 +255,29 @@
     };
   }
 
-  /* ---------- image loading placeholder + reveal (inside the card only) ---------- */
+  /* ---------- image loading placeholder + reveal ----------
+   * PROJECTS gallery: black placeholder + codrops 021 arc reveal.
+   * ABOUT sheet / archive images: black placeholder + plain fade-out.
+   * Both wait for img.decode() — the `load` event fires as soon as bytes
+   * arrive, but a big image is still being painted line-by-line at that
+   * point. decode() resolves only once the bitmap is actually renderable,
+   * so the placeholder stays on top until there is nothing left to scan in.
+   */
   function setupImageReveal() {
-    const gallery = document.getElementById('gallery');
-    if (!gallery) return;
     const seen = new WeakSet();
+    const MIN_PH = 240; // keep the placeholder perceptible even for cached images
 
-    function handle(item) {
-      if (seen.has(item)) return;
-      seen.add(item);
-      const img = item.querySelector('img');
-      if (!img) return;
+    function whenDecoded(img, cb) {
+      let fired = false;
+      const go = () => { if (!fired) { fired = true; cb(); } };
+      if (typeof img.decode === 'function') {
+        img.decode().then(go).catch(go); // decode() rejects on cached/detached images — still reveal
+      } else {
+        go();
+      }
+    }
 
+    function addPlaceholder(host, mode) {
       const ph = document.createElement('div');
       ph.className = 'pt-ph';
       ph.setAttribute('data-lab-skip', '');
@@ -269,44 +285,128 @@
       label.className = 'pt-ph__label';
       label.textContent = LABEL;
       ph.appendChild(label);
-      item.appendChild(ph);
+      host.appendChild(ph);
+      let svg = null, rp = null;
+      if (mode === 'reveal') {
+        svg = document.createElementNS(NS, 'svg');
+        svg.setAttribute('class', 'pt-reveal');
+        svg.setAttribute('viewBox', '0 0 100 100');
+        svg.setAttribute('preserveAspectRatio', 'none');
+        rp = document.createElementNS(NS, 'path');
+        rp.setAttribute('d', P.s2f);
+        svg.appendChild(rp);
+        host.appendChild(svg);
+      }
+      return { ph: ph, svg: svg, rp: rp };
+    }
 
-      const svg = document.createElementNS(NS, 'svg');
-      svg.setAttribute('class', 'pt-reveal');
-      svg.setAttribute('viewBox', '0 0 100 100');
-      svg.setAttribute('preserveAspectRatio', 'none');
-      const rp = document.createElementNS(NS, 'path');
-      rp.setAttribute('d', P.s2f);
-      svg.appendChild(rp);
-      item.appendChild(svg);
-
-      const reveal = () => {
-        if (ph.dataset.done) return;
-        ph.dataset.done = '1';
-        // codrops 021 step2: full → in-between curve → unfilled, top edge rises away
+    function finish(parts, mode) {
+      const ph = parts.ph, svg = parts.svg, rp = parts.rp;
+      if (ph.dataset.done) return;
+      ph.dataset.done = '1';
+      ph.classList.add('is-done');
+      if (mode === 'reveal' && rp) {
+        // codrops 021 step2: full → in-between curve → unfilled
         tween(rp, P.s2f, P.s2c, 180, E.sineIn, () => {
           tween(rp, P.s2c, P.s2u, 640, E.p4out, () => { if (svg.parentNode) svg.remove(); });
         });
-        ph.classList.add('is-done');
-        setTimeout(() => { if (ph.parentNode) ph.remove(); }, 450);
-      };
-
-      if (img.complete && img.naturalWidth) {
-        setTimeout(reveal, 260); // keep the placeholder perceptible
-      } else {
-        let done = false;
-        const onDone = () => { if (done) return; done = true; reveal(); };
-        img.addEventListener('load', onDone, { once: true });
-        img.addEventListener('error', onDone, { once: true });
       }
+      setTimeout(() => { if (ph.parentNode) ph.remove(); }, 460);
     }
 
+    function attach(img, host, mode) {
+      if (!img || seen.has(img)) return;
+      seen.add(img);
+      const parts = addPlaceholder(host, mode);
+      const started = performance.now();
+      const done = () => {
+        const wait = Math.max(0, MIN_PH - (performance.now() - started));
+        setTimeout(() => finish(parts, mode), wait);
+      };
+      if (img.complete && img.naturalWidth) {
+        whenDecoded(img, done);
+      } else {
+        img.addEventListener('load', () => whenDecoded(img, done), { once: true });
+        img.addEventListener('error', done, { once: true });
+      }
+      // safety net: never leave a card black forever
+      setTimeout(() => finish(parts, mode), 15000);
+    }
+
+    // 1) PROJECTS gallery — codrops arc reveal
+    const gallery = document.getElementById('gallery');
+    if (gallery) {
+      new MutationObserver(mutations => {
+        mutations.forEach(m => m.addedNodes.forEach(n => {
+          if (n.nodeType === 1 && n.classList && n.classList.contains('gallery__item')) {
+            const img = n.querySelector('img');
+            if (img) attach(img, n, 'reveal');
+          }
+        }));
+      }).observe(gallery, { childList: true });
+      gallery.querySelectorAll('.gallery__item').forEach(n => {
+        const img = n.querySelector('img');
+        if (img) attach(img, n, 'reveal');
+      });
+    }
+
+    // 2) ABOUT desk sheets — plain fade-out (media sheets, sticky scribbles, archive sheets)
+    const desk = document.getElementById('aboutDesk');
+    if (desk) {
+      const handleSheet = n => {
+        if (n.nodeType !== 1 || !n.classList || !n.classList.contains('sheet')) return;
+        const inner = n.querySelector('.sheet__inner');
+        const img = inner ? inner.querySelector('img') : null;
+        if (img) attach(img, inner, 'fade');
+      };
+      new MutationObserver(mutations => {
+        mutations.forEach(m => m.addedNodes.forEach(handleSheet));
+      }).observe(desk, { childList: true, subtree: true });
+      desk.querySelectorAll('.sheet').forEach(handleSheet);
+    }
+
+    // 3) Archive viewer big image — src swaps on page flip, re-attach each time
+    function watchArchive(img) {
+      if (!img || img.__ptWatched) return;
+      img.__ptWatched = true;
+      const wrap = document.createElement('div');
+      wrap.className = 'pt-img-wrap is-arch';
+      img.parentNode.insertBefore(wrap, img);
+      wrap.appendChild(img);
+      let current = null;
+      function reset() {
+        if (current && current.ph.parentNode) current.ph.remove();
+        current = addPlaceholder(wrap, 'fade');
+        const parts = current;
+        const started = performance.now();
+        const done = () => {
+          const wait = Math.max(0, MIN_PH - (performance.now() - started));
+          setTimeout(() => finish(parts, 'fade'), wait);
+        };
+        if (img.complete && img.naturalWidth) whenDecoded(img, done);
+        else {
+          img.addEventListener('load', () => whenDecoded(img, done), { once: true });
+          img.addEventListener('error', done, { once: true });
+        }
+        setTimeout(() => finish(parts, 'fade'), 15000);
+      }
+      new MutationObserver(mutations => {
+        mutations.forEach(m => {
+          if (m.attributeName === 'src' && img.getAttribute('src')) reset();
+        });
+      }).observe(img, { attributes: true, attributeFilter: ['src'] });
+      if (img.getAttribute('src')) reset();
+    }
+    const archImg = document.getElementById('archiveViewerImg');
+    if (archImg) watchArchive(archImg);
     new MutationObserver(mutations => {
       mutations.forEach(m => m.addedNodes.forEach(n => {
-        if (n.nodeType === 1 && n.classList && n.classList.contains('gallery__item')) handle(n);
+        if (n.nodeType === 1 && n.id === 'archiveViewer') {
+          const img = n.querySelector('#archiveViewerImg');
+          if (img) watchArchive(img);
+        }
       }));
-    }).observe(gallery, { childList: true });
-    gallery.querySelectorAll('.gallery__item').forEach(handle);
+    }).observe(document.body, { childList: true });
   }
 
   /* small read-only hook used only to verify the rapid-click timing */
