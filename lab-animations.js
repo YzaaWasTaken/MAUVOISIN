@@ -756,9 +756,10 @@
     return ok;
   }
 
-  // Enable the transition on the animation test page and the deployed site.
-  // editor.html also loads this file, and must retain instant branch switching.
-  if(/(^|\/)(animation-lab|index)\.html$/i.test(location.pathname)){
+  // Enable the transition everywhere except the editor. GitHub Pages serves
+  // the deploy page at a directory root (no index.html suffix), so matching
+  // explicit filenames would miss the live site.
+  if(!/(^|\/)editor\.html$/i.test(location.pathname)){
     window.MAUBranchTransition = {
       run: runDeskReveal,
       isRunning: () => deskRevealBusy
@@ -768,5 +769,5 @@
   // View restore is handled synchronously by app.js / deploy.js before this
   // file runs, so the fixed lead-in page and the active module stay independent.
 
-  window.__LAB_ANIM_VERSION = '20261220.06';
+  window.__LAB_ANIM_VERSION = '20261220.07';
 })();
