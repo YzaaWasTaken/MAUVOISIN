@@ -15,7 +15,7 @@
    ============================================================ */
 (function(global){
   'use strict';
-  var VERSION = '20261220.16';
+  var VERSION = '20261220.17';
   if(global.__MUSIC_PLAYER) return;
   global.__MUSIC_PLAYER = VERSION;
 
@@ -560,15 +560,24 @@
     document.addEventListener(type, unlock, {passive:true});
   });
 
-  /* ---------- 监听 articles 视图切换 ---------- */
+  /* ---------- 监听视图切换 ---------- */
   function watchView(){
     var articles = document.getElementById('view-articles');
-    if(!articles) return;
-    applyUnderwater(articles.classList.contains('is-active'));
-    var mo = new MutationObserver(function(){
+    if(articles){
       applyUnderwater(articles.classList.contains('is-active'));
+      var mo = new MutationObserver(function(){
+        applyUnderwater(articles.classList.contains('is-active'));
+      });
+      mo.observe(articles, {attributes:true, attributeFilter:['class']});
+    }
+    // iOS Safari 在切页动画时会把 AudioContext 挂起：audio 仍在播放但没有声音，
+    // 直到用户手动暂停再播放才 resume。任何视图切换都借这次手势唤醒音频图。
+    var views = document.querySelectorAll('.view');
+    Array.prototype.forEach.call(views, function(v){
+      new MutationObserver(function(){
+        if(v.classList.contains('is-active')) ensureRunning();
+      }).observe(v, {attributes:true, attributeFilter:['class']});
     });
-    mo.observe(articles, {attributes:true, attributeFilter:['class']});
   }
 
   /* 测试版：把悬浮气泡对齐到可见光标下方，并避开视口边缘。 */

@@ -267,12 +267,15 @@
   // so drive the position ourselves frame by frame.
   let scrollFrame = null;
   let scrollCleanup = null;
+  let navAlignScroll = false;  // true while a nav-jump alignment animation is running
   function stopScrollAnim() {
     if (scrollFrame !== null) { cancelAnimationFrame(scrollFrame); scrollFrame = null; }
     if (scrollCleanup) { scrollCleanup(); scrollCleanup = null; }
+    navAlignScroll = false;
   }
-  function animateScrollTo(dest, done) {
+  function animateScrollTo(dest, done, isNavAlign) {
     stopScrollAnim();
+    if (isNavAlign) navAlignScroll = true;
     const root = document.documentElement;
     const previous = root.style.scrollBehavior;
     root.style.scrollBehavior = 'auto'; // CSS smooth would compete with our RAF loop
@@ -283,6 +286,7 @@
     const delta = target - from;
     const finish = () => {
       scrollFrame = null;
+      navAlignScroll = false;
       if (done) done();
       if (scrollCleanup) { scrollCleanup(); scrollCleanup = null; }
     };
@@ -300,11 +304,31 @@
   }
   ['wheel', 'touchstart', 'keydown'].forEach(type => {
     window.addEventListener(type, () => {
+      // A tap on a nav item fires touchstart right as the jump-align animation
+      // begins. Treating that as "user took over scrolling" leaves the view
+      // stranded below the header (big black gap under the menu). If the
+      // interrupted animation was a nav alignment, finish it instead.
+      const wasNavAlign = navAlignScroll;
       stopScrollAnim();
-      // Once the user starts scrolling, the nav alignment window is over.
-      // Otherwise a toolbar-height resize would keep snapping the view back to
-      // the header mid-swipe (felt as the page "resetting" itself).
-      navAlignUntil = 0;
+      if (wasNavAlign) {
+        // The finger that tapped the nav item also fires touchstart. Keep the
+        // alignment window open so the deferred view swap's resize can align
+        // the new view to the header (page-transition restores an old scrollY
+        // at swap time; alignAfterNav is what corrects it).
+        const target = viewScrollTarget();
+        if (target !== null) {
+          const root = document.documentElement;
+          const previous = root.style.scrollBehavior;
+          root.style.scrollBehavior = 'auto';
+          window.scrollTo(0, target);
+          fitBottomSpace();
+          root.style.scrollBehavior = previous;
+        }
+      } else {
+        // Genuine user scroll: end the alignment window so a toolbar resize
+        // cannot snap the view back mid-swipe.
+        navAlignUntil = 0;
+      }
     }, { passive: true });
   });
 
@@ -488,7 +512,7 @@
         fitBottomSpace();
         const settled = viewScrollTarget();
         if (settled !== null && Math.abs(window.scrollY - settled) > 1) window.scrollTo(0, settled);
-      });
+      }, true);
     });
   }
   if (word) word.addEventListener('click', () => {
@@ -584,8 +608,165 @@
   }
   requestAnimationFrame(tick);
 
+  /* ---------- 8. ABOUT desk branch reveal (codrops multi-layer) ---------- */
+  // Three solid layers slide vertically: yellow → white → black. The black
+  // layer stays on screen until the next desk's images are decoded; only then
+  // the layers slide away in the same direction. No timeout fallback by design.
+  const DESK_REVEAL_STYLE_ID = 'deskRevealStyle';
+  let deskRevealRoot = null;
+  let deskRevealBusy = false;
+  const deskWait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  // Large desks (e.g. Terroxia's very large PNGs) can stall the main thread
+  // while a CSS transition is still running. Fixed sleeps then let the reveal
+  // start before the black layer has actually landed, which flashes the white
+  // layer alone. Wait for the real transform transition instead; the timer is
+  // only a safety net in case transitionend is skipped.
+  function deskLayerSettled(layer, fallbackMs = 900){
+    return new Promise(resolve => {
+      let done = false;
+      const finish = () => {
+        if(done) return;
+        done = true;
+        layer.removeEventListener('transitionend', onEnd);
+        resolve();
+      };
+      const onEnd = e => {
+        if(e.target === layer && e.propertyName === 'transform') finish();
+      };
+      layer.addEventListener('transitionend', onEnd);
+      setTimeout(finish, fallbackMs);
+    });
+  }
+
+  function ensureDeskRevealStyle(){
+    if(document.getElementById(DESK_REVEAL_STYLE_ID)) return;
+    const st = document.createElement('style');
+    st.id = DESK_REVEAL_STYLE_ID;
+    st.textContent = `
+      .desk-reveal{position:absolute;inset:0;z-index:8000;overflow:hidden;visibility:hidden;pointer-events:none}
+      .desk-reveal.is-active{visibility:visible;pointer-events:auto}
+      .desk-reveal__layer{position:absolute;inset:-2px;transform:translate3d(0,100%,0);transition:transform .42s cubic-bezier(.77,0,.175,1);will-change:transform}
+      .desk-reveal--prev .desk-reveal__layer{transform:translate3d(0,-100%,0)}
+      .desk-reveal--next .desk-reveal__layer.is-in,
+      .desk-reveal--prev .desk-reveal__layer.is-in{transform:translate3d(0,0,0)}
+      .desk-reveal--next .desk-reveal__layer.is-out{transform:translate3d(0,-100%,0)}
+      .desk-reveal--prev .desk-reveal__layer.is-out{transform:translate3d(0,100%,0)}
+      .desk-reveal__layer--yellow{background:#f5c364}
+      .desk-reveal__layer--white{background:#fff}
+      .desk-reveal__layer--black{background:#0a0a0a}
+    `;
+    document.head.appendChild(st);
+  }
+
+  function getDeskReveal(){
+    const host = document.getElementById('aboutDesk') || document.body;
+    if(deskRevealRoot){
+      if(deskRevealRoot.parentElement !== host) host.appendChild(deskRevealRoot);
+      return deskRevealRoot;
+    }
+    ensureDeskRevealStyle();
+    const root = document.createElement('div');
+    root.className = 'desk-reveal';
+    root.setAttribute('aria-hidden', 'true');
+    root.dataset.labSkip = '';
+    root.innerHTML =
+      '<div class="desk-reveal__layer desk-reveal__layer--yellow"></div>' +
+      '<div class="desk-reveal__layer desk-reveal__layer--white"></div>' +
+      '<div class="desk-reveal__layer desk-reveal__layer--black"></div>';
+    host.appendChild(root);
+    deskRevealRoot = root;
+    return root;
+  }
+
+  function resetDeskLayers(root){
+    root.querySelectorAll('.desk-reveal__layer').forEach(layer => {
+      layer.classList.remove('is-in', 'is-out');
+    });
+  }
+
+  async function waitForAboutDeskImages(){
+    const desk = document.getElementById('aboutDesk');
+    if(!desk) return;
+    const imgs = Array.from(desk.querySelectorAll('img'));
+    await Promise.all(imgs.map(img => new Promise(resolve => {
+      let done = false;
+      const finish = () => {
+        if(done) return;
+        done = true;
+        if(typeof img.decode === 'function') img.decode().catch(() => {}).then(resolve);
+        else resolve();
+      };
+      if(img.complete) finish();
+      else {
+        img.addEventListener('load', finish, { once: true });
+        img.addEventListener('error', finish, { once: true });
+      }
+    })));
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  }
+
+  async function runDeskReveal(direction, apply){
+    if(deskRevealBusy) return false;
+    deskRevealBusy = true;
+    const root = getDeskReveal();
+    // next = user picked a branch below the current one: layers come from the
+    // bottom and leave through the top. prev is the exact mirror of that.
+    const dir = (direction === 'prev' || direction === 'down') ? 'prev' : 'next';
+    root.className = 'desk-reveal desk-reveal--' + dir + ' is-active';
+    resetDeskLayers(root);
+    const layers = Array.from(root.querySelectorAll('.desk-reveal__layer'));
+    void root.offsetWidth;
+
+    let ok = false;
+    try {
+      // cover: yellow, white, black — the black layer is the one we hold on.
+      layers[0].classList.add('is-in');
+      await deskWait(70);
+      layers[1].classList.add('is-in');
+      await deskWait(70);
+      layers[2].classList.add('is-in');
+      // Wait for the actual transform, not a fixed sleep. On heavy desks the
+      // main thread can stall and leave black only partly on screen.
+      await deskLayerSettled(layers[2]);
+
+      // Switch branch only after the screen is fully black, then wait for real
+      // content. If apply() returns a promise we wait for that too.
+      await Promise.resolve(typeof apply === 'function' ? apply() : undefined);
+      await waitForAboutDeskImages();
+
+      // reveal: same direction, reverse color order. Wait for the final layer
+      // before hiding the root so no stale white frame can be exposed.
+      layers[2].classList.remove('is-in');
+      layers[2].classList.add('is-out');
+      await deskWait(70);
+      layers[1].classList.remove('is-in');
+      layers[1].classList.add('is-out');
+      await deskWait(70);
+      layers[0].classList.remove('is-in');
+      layers[0].classList.add('is-out');
+      await deskLayerSettled(layers[0]);
+      ok = true;
+    } catch(err) {
+      console.error('[MAUVOISIN] desk reveal failed:', err);
+    } finally {
+      root.className = 'desk-reveal';
+      resetDeskLayers(root);
+      deskRevealBusy = false;
+    }
+    return ok;
+  }
+
+  // Keep this transition strictly in the animation test page. editor.html also
+  // loads this file, and must retain its instant branch switching.
+  if(/(^|\/)animation-lab\.html$/i.test(location.pathname)){
+    window.MAUBranchTransition = {
+      run: runDeskReveal,
+      isRunning: () => deskRevealBusy
+    };
+  }
+
   // View restore is handled synchronously by app.js / deploy.js before this
   // file runs, so the fixed lead-in page and the active module stay independent.
 
-  window.__LAB_ANIM_VERSION = '20261220.01';
+  window.__LAB_ANIM_VERSION = '20261220.05';
 })();

@@ -18,13 +18,8 @@
 const THEME_KEY = 'mauvoisin_theme_v2';
 const CONTACT_KEY = 'mauvoisin_contact_v2';
 const VIEW_KEY = 'mauvoisin_lab_view';
-// Read synchronously before any animation frame can overwrite the stored value.
-const RESTORE_VIEW = (() => {
-  try {
-    const v = localStorage.getItem(VIEW_KEY);
-    return (v === 'projects' || v === 'about' || v === 'articles') ? v : null;
-  } catch (_) { return null; }
-})();
+// Entry always starts on PROJECTS. A previous ABOUT / ARTICLES selection is
+// never restored, so a fresh visit and a refresh both land on the same tab.
 // Deploy version: no IndexedDB, loads from data.json
 
 const APP = {
@@ -419,7 +414,11 @@ function openViewer(id){
   if(idx<0) return;
   APP.viewerIndex = idx;
   renderViewer();
-  document.getElementById('viewer').classList.add('is-open');
+  // 每次打开都从顶部看起：viewer 复用同一元素，关闭时 scrollTop 会残留，
+  // 下次打开若不清零，图片顶部会被截掉（看起来像只显示局部）。
+  const viewerEl = document.getElementById('viewer');
+  if(viewerEl) viewerEl.scrollTop = 0;
+  viewerEl.classList.add('is-open');
   document.body.classList.add('modal-open');
 }
 function renderViewer(){
@@ -3157,7 +3156,7 @@ function toast(msg, ok){
    ============================================================ */
 async function init(){
   try {
-    const resp = await fetch('data.json');
+    const resp = await fetch('data.json?v=20261220.21');
     if(!resp.ok) throw new Error('data.json not found');
     const data = await resp.json();
 
@@ -3186,9 +3185,9 @@ async function init(){
   computeUnit();
   renderProjects();
 
-  // Restore the last selected module without replaying the navigation sound.
+  // Always enter on PROJECTS; clear any stale stored module selection.
   // Scroll position is intentionally left to the lead-in page, which pins to top.
-  if(RESTORE_VIEW && RESTORE_VIEW !== 'projects') switchView(RESTORE_VIEW, true);
+  try { localStorage.setItem(VIEW_KEY, 'projects'); } catch (_) {}
 
   syncAudioButton();
   renderAudioList();
