@@ -3,7 +3,9 @@
    · PROJECTS 内部（项目 / CLOSE / COLS / 左右切换）→ switch8
    · ARTICLES 右侧动作（NEW ARTICLE / EDIT / OPEN / LOCK / DEL / 排序）→ switch8
    · ARTICLES 其余内部（文件夹 / 文档卡 / 阅读器 / 目录）→ switch20
-   · ABOUT 桌面内容（SHEET / 便利贴 / 档案图）→ pencil（音量 = 其他点击的 80%）
+   · ABOUT 桌面点击（SHEET / 便利贴 / 档案图）→ switch6 + tear1~5 撕裂短碎声共 6 个音效随机（不连续重复）
+   · ABOUT 桌面拖拽放下（移动过的纸张）→ place_card：更慢、更闷、更低（低通+降速）
+   · ABOUT 桌面拿起（mousedown）→ 无声
    · ABOUT 其余内部（分支 / 工具条 / 侧栏 / 档案查看器）→ switch9
    · 菜单 / 大标题 / CONTACT / 视图切换 → switch38
    · 主动滚轮 / 触控板滑动（wheel）→ scroll：滑动从头播放，停则停，惯性滚动不发声，0.5 倍速
@@ -11,12 +13,12 @@
    ============================================================ */
 (function(global){
   'use strict';
-  var VERSION = '20261220.06';
+  var VERSION = '20261220.10';
   if(global.__LAB_SFX) return;
   global.__LAB_SFX = VERSION;
 
   var VOL = 0.42;
-  var PENCIL_MUL = 0.8;           // pencil 相对其他点击的音量比例
+  var PENCIL_MUL = 0.8;           // 保留兼容（旧 pencil 已不再用于桌面点击）
   var GRASS_VOL = 0.275;          // 滚动音音量：原 0.55 的 50%（源音频已归一化到同等 rms）
   var SCROLL_RATE = 0.5;          // 滚动音播放速率：0.5 倍速（时长翻倍、音调降低）
   var SOUND_SRC = {
@@ -25,10 +27,34 @@
     switch20: 'sfx/switch20.ogg',
     switch33: 'sfx/switch33.ogg',
     switch38: 'sfx/switch38.ogg',
+    switch6:  'sfx/switch6.ogg',
+    tear1:    'sfx/tear1.wav',
+    tear2:    'sfx/tear2.wav',
+    tear3:    'sfx/tear3.wav',
+    tear4:    'sfx/tear4.wav',
+    tear5:    'sfx/tear5.wav',
     pencil:   'sfx/pencil.wav',
     grass:    'sfx/scroll.m4a'
   };
   function volFor(name){ return name === 'pencil' ? VOL * PENCIL_MUL : VOL; }
+
+  /* ABOUT 桌面点击：switch6 + 5 份撕裂短碎声（tear1~5）共 6 个音效随机。
+     从池中随机取，但避免与上一次相同（除非池只剩一个），保证连续点击不重复、更丰富。 */
+  var DESK_CLICK_POOL = ['switch6', 'tear1', 'tear2', 'tear3', 'tear4', 'tear5'];
+  var deskClickLast = null;
+  function deskClickSound(){
+    var pool = DESK_CLICK_POOL;
+    var pick;
+    if(pool.length === 1){
+      pick = pool[0];
+    } else {
+      do {
+        pick = pool[Math.floor(Math.random() * pool.length)];
+      } while(pick === deskClickLast);
+    }
+    deskClickLast = pick;
+    return pick;
+  }
 
   var pools = {};
   Object.keys(SOUND_SRC).forEach(function(name){
@@ -106,10 +132,10 @@
       return 'switch20';
     }
 
-    // ABOUT 桌面内容 → pencil；桌面上的小控件与其他 ABOUT 内部 → switch9
+    // ABOUT 桌面内容 → switch6/tear 交替随机；桌面上的小控件与其他 ABOUT 内部 → switch9
     if(el.closest('#view-about, .about-sidebar, .about-desk, .about-branch, .sheet, .sticky-note, .archive-viewer')){
       if(el.closest(ABOUT_WIDGET)) return 'switch9';
-      if(el.closest(ABOUT_CONTENT)) return 'pencil';
+      if(el.closest(ABOUT_CONTENT)) return deskClickSound();
       return 'switch9';
     }
 
@@ -126,11 +152,79 @@
     return 'switch38';
   }
 
+  /* 抑制标志：拖拽放下后紧随的 click 不再发声（避免放下时同时响点击音）。 */
+  var suppressClickUntil = 0;
+
   document.addEventListener('click', function(e){
+    if(performance.now() < suppressClickUntil) return;
     var el = e.target;
     if(!el || !el.closest) return;
     play(classify(el));
   }, true);
+
+  /* ---------- ABOUT 桌面拖拽：拿起无声，放下播 place_card（更慢更闷更低） ----------
+     桌面纸张由 .sheet / .sticky-note 表示，拖拽由 app.js 的 mousedown→mousemove→mouseup
+     驱动（判定阈值 4px）。这里只"旁听"指针位移，不干预拖拽本身：
+     · mousedown 落在桌面内容上 → 记录起点（不发声）
+     · mouseup 时位移 > 4px → 视作放下 → 低通+降速播放 place_card，并抑制随后的 click
+     · 位移 <= 4px → 保持原点击音（由上面的 click 委托处理） */
+  var DESK_CONTENT = ['.sheet', '.sticky-note', '#archiveViewerImg'].join(',');
+  var dragStart = null;
+  document.addEventListener('mousedown', function(e){
+    if(e.button !== 0) return;
+    var el = e.target;
+    if(!el || !el.closest) return;
+    // 桌面内容上的小控制按钮不参与纸张拖拽
+    if(el.closest('.sheet-btn, .sheet__bind, .sheet__quick-bar, .header__meta')) return;
+    if(!el.closest(DESK_CONTENT)) return;
+    dragStart = { x: e.clientX, y: e.clientY };
+  }, true);
+
+  document.addEventListener('mouseup', function(e){
+    if(!dragStart) return;
+    var moved = Math.hypot(e.clientX - dragStart.x, e.clientY - dragStart.y);
+    dragStart = null;
+    if(moved <= 4) return;                 // 纯点击，交给 click 委托
+    suppressClickUntil = performance.now() + 120;
+    playDrop();
+  }, true);
+
+  /* place_card 落桌音：Web Audio 低通 + 降速，听感更慢、更闷、更低。 */
+  var dropCtx = null, dropBuf = null, dropLoading = false;
+  var DROP_RATE = 0.7;          // 降速：时长变长、音调变低
+  var DROP_LP = 900;            // 低通截止：闷
+  function ensureDropBuf(){
+    if(dropBuf || dropLoading) return;
+    dropLoading = true;
+    try{
+      dropCtx = dropCtx || new (global.AudioContext || global.webkitAudioContext)();
+      var req = new XMLHttpRequest();
+      req.open('GET', 'sfx/place_card.mp3', true);
+      req.responseType = 'arraybuffer';
+      req.onload = function(){
+        if(req.status === 200 || req.status === 0){
+          dropCtx.decodeAudioData(req.response, function(decoded){ dropBuf = decoded; }, function(){});
+        }
+      };
+      req.send();
+    }catch(e){}
+  }
+  function playDrop(){
+    ensureDropBuf();
+    if(!dropCtx || !dropBuf) return;       // 首次尚未解码完成则忽略这一次
+    if(dropCtx.state === 'suspended'){ try{ dropCtx.resume(); }catch(e){} }
+    var src = dropCtx.createBufferSource();
+    src.buffer = dropBuf;
+    src.playbackRate.value = DROP_RATE;
+    var lp = dropCtx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = DROP_LP;
+    lp.Q.value = 0.6;
+    var g = dropCtx.createGain();
+    g.gain.value = VOL;
+    src.connect(lp); lp.connect(g); g.connect(dropCtx.destination);
+    src.start(0);
+  }
 
   /* ---------- 滚动环境音：只在主动滚轮/触控板滑动时发声，惯性滚动不发声 ----------
      只监听 wheel（真实输入），不监听 scroll —— 站点的惯性滚动会连发 scroll 事件。
@@ -245,6 +339,17 @@
       } : null;
     },
     play: play,
-    classify: classify
+    classify: classify,
+    deskClickSound: deskClickSound,
+    dropRate: function(v){
+      if(typeof v === 'number') DROP_RATE = Math.max(0.25, Math.min(4, v));
+      return DROP_RATE;
+    },
+    dropLP: function(v){
+      if(typeof v === 'number') DROP_LP = Math.max(100, Math.min(8000, v));
+      return DROP_LP;
+    },
+    playDrop: playDrop,
+    dropReady: function(){ return !!dropBuf; }
   };
 })(window);
