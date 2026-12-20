@@ -1,0 +1,327 @@
+/*
+ * page-transition.js — Codrops sketch 021 style SVG path transition
+ * Lab-only module. Menu-to-menu navigation (PROJECTS / ABOUT / ARTICLES)
+ * plays the SVG path transition; the MAUVOISIN logo keeps its original
+ * slide-to-top relation. Gallery images get a "yzaaing" loading placeholder
+ * that reveals through the same path animation.
+ * The overlay sits BELOW the header/filterbar/footer so neither the menu nor
+ * the Now Playing bar is ever covered. Rapid repeat clicks progressively
+ * shorten the transition (floor 200ms); an idle gap restores the original speed.
+ * No GSAP / no CDN, no shared-file changes.
+ */
+(function () {
+  'use strict';
+  const VERSION = '20261220.06';
+  if (window.__PT_VERSION === VERSION) return;
+  window.__PT_VERSION = VERSION;
+
+  const NS = 'http://www.w3.org/2000/svg';
+  const LABEL = 'yzaaing';
+
+  /* ---------- styles (injected once) ---------- */
+  const css = [
+    '#ptOverlay{position:fixed;left:0;top:0;width:100%;height:100%;',
+    /* below header (9000), filterbar (8000) and footer (7000) */
+    'z-index:6900;pointer-events:none;opacity:0;transition:opacity .12s linear}',
+    '#ptOverlay.is-on{opacity:1}',
+    '#ptOverlay .pt-overlay__path{fill:var(--bg)}',
+    '.pt-ph{position:absolute;inset:0;z-index:6;display:flex;align-items:center;',
+    'justify-content:center;background:var(--surface);transition:opacity .4s var(--ease);pointer-events:none}',
+    '.pt-ph::before{content:"";position:absolute;inset:10px;border:1px solid var(--line-2)}',
+    '.pt-ph__label{position:relative;font-size:10px;letter-spacing:.22em;text-transform:uppercase;',
+    'color:var(--fg-dim);white-space:nowrap;animation:ptBlink 1.1s steps(1,end) infinite}',
+    '@keyframes ptBlink{0%,60%{opacity:1}61%,100%{opacity:.35}}',
+    '.pt-ph.is-done{opacity:0}',
+    '.pt-reveal{position:absolute;inset:0;z-index:5;width:100%;height:100%;pointer-events:none}',
+    '.pt-reveal path{fill:var(--surface)}'
+  ].join('');
+  const st = document.createElement('style');
+  st.id = 'ptStyle';
+  st.textContent = css;
+  document.head.appendChild(st);
+
+  /* ---------- path helpers ---------- */
+  function nums(d) { return (d.match(/-?\d*\.?\d+/g) || []).map(Number); }
+  function lerpPath(a, b, t) {
+    const A = nums(a), B = nums(b), o = [];
+    for (let i = 0; i < A.length; i++) o.push(A[i] + (B[i] - A[i]) * t);
+    return 'M ' + o[0] + ' ' + o[1] + ' V ' + o[2] + ' Q ' + o[3] + ' ' + o[4] +
+           ' ' + o[5] + ' ' + o[6] + ' V ' + o[7] + ' z';
+  }
+  const E = {
+    p4in: t => t * t * t * t,
+    p1: t => t,
+    sineIn: t => 1 - Math.cos(t * Math.PI / 2),
+    p4out: t => 1 - Math.pow(1 - t, 4)
+  };
+  const P = {
+    s1u: 'M 0 100 V 100 Q 50 100 100 100 V 100 z',
+    s1c: 'M 0 100 V 50 Q 50 0 100 50 V 100 z',
+    s1f: 'M 0 100 V 0 Q 50 0 100 0 V 100 z',
+    s2f: 'M 0 0 V 100 Q 50 100 100 100 V 0 z',
+    s2c: 'M 0 0 V 50 Q 50 0 100 50 V 0 z',
+    s2u: 'M 0 0 V 0 Q 50 0 100 0 V 0 z'
+  };
+
+  /* scope 'nav' tweens can be re-timed while a transition is in flight. */
+  const activeNavTweens = new Set();
+  function tween(path, from, to, baseDur, ease, done, scope, scale) {
+    const s = scale || 1;
+    const t0 = performance.now();
+    const ctrl = {
+      start: t0,
+      baseDur: baseDur,
+      dur: Math.max(1, baseDur * s),
+      scale: s,
+      scope: scope || null
+    };
+    if (ctrl.scope === 'nav') activeNavTweens.add(ctrl);
+    function step(now) {
+      const t = Math.min(1, (now - ctrl.start) / ctrl.dur);
+      path.setAttribute('d', lerpPath(from, to, ease(t)));
+      if (t < 1) {
+        requestAnimationFrame(step);
+      } else {
+        if (ctrl.scope === 'nav') activeNavTweens.delete(ctrl);
+        if (done) done();
+      }
+    }
+    requestAnimationFrame(step);
+    return ctrl;
+  }
+
+  /* Preserve the current visual progress, just shorten what is left. */
+  function applyNavScale(scale, now) {
+    activeNavTweens.forEach(c => {
+      const p = Math.min(1, (now - c.start) / c.dur);
+      c.scale = scale;
+      c.dur = Math.max(1, c.baseDur * scale);
+      c.start = now - p * c.dur;
+    });
+  }
+
+  /* ---------- rapid-click speed control ----------
+   * Full transition is 560 + 180 + 180 + 640 = 1560ms at normal speed.
+   * Every click inside RAPID_WINDOW multiplies the next scale by BOOST_STEP,
+   * down to a 200ms floor. A quiet gap restores 1 for the next transition.
+   */
+  const BASE_TOTAL = 560 + 180 + 180 + 640;
+  const MIN_TOTAL = 200;
+  const MIN_SCALE = MIN_TOTAL / BASE_TOTAL;
+  const RAPID_WINDOW = 900;
+  const BOOST_STEP = 0.68;
+
+  let nextScale = 1;
+  let lastClickAt = 0;
+  let resetTimer = null;
+
+  function registerNavClick() {
+    const now = performance.now();
+    const gap = lastClickAt ? now - lastClickAt : Infinity;
+    if (gap <= RAPID_WINDOW) {
+      nextScale = Math.max(MIN_SCALE, nextScale * BOOST_STEP);
+      // shorten the in-flight transition too, without jumping its progress
+      applyNavScale(nextScale, now);
+    } else {
+      // no in-flight slowdown: the reset only applies to the NEXT transition
+      nextScale = 1;
+    }
+    lastClickAt = now;
+    clearTimeout(resetTimer);
+    resetTimer = setTimeout(() => {
+      nextScale = 1;
+      lastClickAt = 0;
+    }, RAPID_WINDOW);
+    return nextScale;
+  }
+
+  /* ---------- full-screen view transition (menu to menu only) ----------
+   * Rapid clicks are coalesced: while a transition is running, a new click
+   * only updates `queued` instead of calling switchView immediately. The
+   * running transition swaps to the LATEST target when the screen is covered,
+   * so a second click can never race a stale swap and "cancel" the animation.
+   */
+  let busy = false;
+  let queued = null;   // { view, self, args, savedY, scale } of the latest request
+
+  function fullTransition(swap, done, scaleOverride) {
+    let svg = document.getElementById('ptOverlay');
+    if (!svg) {
+      svg = document.createElementNS(NS, 'svg');
+      svg.id = 'ptOverlay';
+      svg.setAttribute('viewBox', '0 0 100 100');
+      svg.setAttribute('preserveAspectRatio', 'none');
+      const p = document.createElementNS(NS, 'path');
+      p.setAttribute('class', 'pt-overlay__path');
+      p.setAttribute('vector-effect', 'non-scaling-stroke');
+      svg.appendChild(p);
+      document.body.appendChild(svg);
+    }
+    const path = svg.firstElementChild;
+    const scale = typeof scaleOverride === 'number' ? scaleOverride : nextScale;
+    // keep the opacity fade in step with the path timing
+    svg.style.transitionDuration = Math.max(30, 120 * scale) + 'ms';
+    busy = true;
+    svg.classList.add('is-on');
+    path.setAttribute('d', P.s1u);
+    tween(path, P.s1u, P.s1c, 560, E.p4in, () => {
+      tween(path, P.s1c, P.s1f, 180, E.p1, () => {
+        try { swap(); } catch (e) { console.error('[PT] swap failed', e); }
+        // swap while the screen is fully covered
+        path.setAttribute('d', P.s2f);
+        tween(path, P.s2f, P.s2c, 180, E.sineIn, () => {
+          tween(path, P.s2c, P.s2u, 640, E.p4out, () => {
+            svg.classList.remove('is-on');
+            busy = false;
+            if (done) done();
+          }, 'nav', scale);
+        }, 'nav', scale);
+      }, 'nav', scale);
+    }, 'nav', scale);
+  }
+
+  /* ---------- wrap switchView ----------
+   * Only PROJECTS / ABOUT / ARTICLES go through switchView; the MAUVOISIN
+   * logo click (animateScrollTo(0) in lab-animations.js) never calls it, so
+   * it keeps the original slide relation with no transition.
+   */
+  const origSwitch = window.switchView;
+  if (typeof origSwitch === 'function') {
+
+    function viewSwap(req) {
+      origSwitch.apply(req.self, req.args);
+      // keep the gallery scroll position across the deferred DOM swap
+      window.scrollTo(0, req.savedY);
+      // let lab-animations re-fit its spacer against the newly shown view
+      window.dispatchEvent(new Event('resize'));
+    }
+
+    function activeView() {
+      const el = document.querySelector('.view.is-active');
+      return el ? el.id.replace('view-', '') : null;
+    }
+
+    function startTransition(req, scaleOverride) {
+      queued = null;
+      fullTransition(() => {
+        // At full cover, swap to the LATEST requested target.
+        const target = queued || req;
+        queued = null;
+        viewSwap(target);
+      }, () => {
+        // If a click landed after the swap (during the exit phase), the
+        // running transition already finished — play one more for that target.
+        // Reuse the click's own speed; do not count it as a fresh click.
+        if (queued && queued.view !== activeView()) {
+          const follow = queued;
+          queued = null;
+          startTransition(follow, follow.scale);
+        } else {
+          queued = null;
+        }
+      }, scaleOverride);
+    }
+
+    window.switchView = function (view, silent) {
+      // silent calls and no-op same-view clicks stay synchronous
+      if (silent || view === activeView()) {
+        return origSwitch.apply(this, arguments);
+      }
+
+      const scale = registerNavClick();
+      const req = {
+        view: view,
+        self: this,
+        args: arguments,
+        savedY: window.scrollY,
+        scale: scale
+      };
+
+      if (busy) {
+        // A transition is already running. Never call switchView immediately:
+        // that would race the in-flight swap and cancel the animation.
+        // Just replace the pending target; the running transition reads it
+        // when the screen is fully covered.
+        queued = req;
+        return;
+      }
+
+      startTransition(req, scale);
+    };
+  }
+
+  /* ---------- image loading placeholder + reveal (inside the card only) ---------- */
+  function setupImageReveal() {
+    const gallery = document.getElementById('gallery');
+    if (!gallery) return;
+    const seen = new WeakSet();
+
+    function handle(item) {
+      if (seen.has(item)) return;
+      seen.add(item);
+      const img = item.querySelector('img');
+      if (!img) return;
+
+      const ph = document.createElement('div');
+      ph.className = 'pt-ph';
+      ph.setAttribute('data-lab-skip', '');
+      const label = document.createElement('span');
+      label.className = 'pt-ph__label';
+      label.textContent = LABEL;
+      ph.appendChild(label);
+      item.appendChild(ph);
+
+      const svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('class', 'pt-reveal');
+      svg.setAttribute('viewBox', '0 0 100 100');
+      svg.setAttribute('preserveAspectRatio', 'none');
+      const rp = document.createElementNS(NS, 'path');
+      rp.setAttribute('d', P.s2f);
+      svg.appendChild(rp);
+      item.appendChild(svg);
+
+      const reveal = () => {
+        if (ph.dataset.done) return;
+        ph.dataset.done = '1';
+        ph.classList.add('is-done');
+        tween(rp, P.s2f, P.s2u, 620, E.p4out, () => { if (svg.parentNode) svg.remove(); });
+        setTimeout(() => { if (ph.parentNode) ph.remove(); }, 450);
+      };
+
+      if (img.complete && img.naturalWidth) {
+        setTimeout(reveal, 260); // keep the placeholder perceptible
+      } else {
+        let done = false;
+        const onDone = () => { if (done) return; done = true; reveal(); };
+        img.addEventListener('load', onDone, { once: true });
+        img.addEventListener('error', onDone, { once: true });
+      }
+    }
+
+    new MutationObserver(mutations => {
+      mutations.forEach(m => m.addedNodes.forEach(n => {
+        if (n.nodeType === 1 && n.classList && n.classList.contains('gallery__item')) handle(n);
+      }));
+    }).observe(gallery, { childList: true });
+    gallery.querySelectorAll('.gallery__item').forEach(handle);
+  }
+
+  /* small read-only hook used only to verify the rapid-click timing */
+  window.__PT_DEBUG = function () {
+    return {
+      version: VERSION,
+      scale: nextScale,
+      totalMs: Math.round(BASE_TOTAL * nextScale),
+      minTotalMs: MIN_TOTAL,
+      activeNavTweens: activeNavTweens.size,
+      busy: busy,
+      lastClickAt: lastClickAt
+    };
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', setupImageReveal);
+  } else {
+    setupImageReveal();
+  }
+})();

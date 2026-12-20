@@ -24,3 +24,7 @@ character_archive.html
 
 # 一键发布脚本（本地工具，不部署）
 发布到网站.command
+
+# 已弃用的音效（保留本地备份，不部署）
+music/rain.m4a
+sfx/grass.m4a
