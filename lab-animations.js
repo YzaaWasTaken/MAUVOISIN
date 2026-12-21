@@ -712,10 +712,26 @@
     // next = user picked a branch below the current one: layers come from the
     // bottom and leave through the top. prev is the exact mirror of that.
     const dir = (direction === 'prev' || direction === 'down') ? 'prev' : 'next';
-    root.className = 'desk-reveal desk-reveal--' + dir + ' is-active';
+    // The previous reveal parks every layer at the "next" resting position
+    // (+100%). For a prev switch that is the wrong edge: all three layers
+    // sweep up from the bottom together, so the yellow/black stagger collapses
+    // into one white slide. Snap them to this direction's start edge with
+    // transitions off while the root is still hidden.
+    root.className = 'desk-reveal desk-reveal--' + dir;
     resetDeskLayers(root);
     const layers = Array.from(root.querySelectorAll('.desk-reveal__layer'));
-    void root.offsetWidth;
+    const startTransform = dir === 'prev' ? 'translate3d(0,-100%,0)' : 'translate3d(0,100%,0)';
+    layers.forEach(layer => {
+      layer.style.transition = 'none';
+      layer.style.transform = startTransform;
+    });
+    void root.offsetWidth; // flush the snap before any transition is restored
+    layers.forEach(layer => {
+      layer.style.transition = '';
+      layer.style.transform = '';
+    });
+    void root.offsetWidth; // let the direction class own the start transform
+    root.classList.add('is-active');
 
     let ok = false;
     try {
@@ -766,8 +782,25 @@
     };
   }
 
+  // page-transition.js defers switchView() until the screen is covered. When
+  // the incoming view is shorter, restoring the saved scrollY at swap time can
+  // be clamped by the browser and leave a black gap under the header. Give it
+  // a synchronous way to reserve the spacer and restore scroll after the real
+  // DOM swap, while the screen is still fully covered.
+  window.__LAB_ANIM_ALIGN_VIEW__ = function(y){
+    fitBottomSpace(typeof y === 'number' ? y : undefined);
+    const target = viewScrollTarget();
+    const desired = typeof y === 'number' ? y : target;
+    if(desired === null) return;
+    const root = document.documentElement;
+    const previous = root.style.scrollBehavior;
+    root.style.scrollBehavior = 'auto';
+    window.scrollTo(0, desired);
+    root.style.scrollBehavior = previous;
+  };
+
   // View restore is handled synchronously by app.js / deploy.js before this
   // file runs, so the fixed lead-in page and the active module stay independent.
 
-  window.__LAB_ANIM_VERSION = '20261220.07';
+  window.__LAB_ANIM_VERSION = '20261221.14';
 })();

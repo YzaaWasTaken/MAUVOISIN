@@ -13,7 +13,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '20261220.12';
+  const VERSION = '20261221.13';
   if (window.__PT_VERSION === VERSION) return;
   window.__PT_VERSION = VERSION;
 
@@ -205,8 +205,15 @@
 
     function viewSwap(req) {
       origSwitch.apply(req.self, req.args);
-      // keep the gallery scroll position across the deferred DOM swap
-      window.scrollTo(0, req.savedY);
+      // The swap is deferred until the screen is covered. A shorter incoming
+      // view can clamp the saved scrollY unless lab-animations first reserves
+      // the spacer for that position. Align synchronously here, while covered,
+      // so the header and the incoming menu stay flush after the reveal.
+      if (typeof window.__LAB_ANIM_ALIGN_VIEW__ === 'function') {
+        window.__LAB_ANIM_ALIGN_VIEW__(req.savedY);
+      } else {
+        window.scrollTo(0, req.savedY);
+      }
       // let lab-animations re-fit its spacer against the newly shown view
       window.dispatchEvent(new Event('resize'));
     }
