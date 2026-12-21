@@ -13,7 +13,7 @@
    ============================================================ */
 (function(global){
   'use strict';
-  var VERSION = '20261220.10';
+  var VERSION = '20261221.02';
   if(global.__LAB_SFX) return;
   global.__LAB_SFX = VERSION;
 
@@ -34,7 +34,9 @@
     tear4:    'sfx/tear4.wav',
     tear5:    'sfx/tear5.wav',
     pencil:   'sfx/pencil.wav',
-    grass:    'sfx/scroll.m4a'
+    grass:    'sfx/scroll.m4a',
+    ionBreak:    'sfx/ion_break.wav?v=20261221.02',     // 离子破碎：scrapeelec 升调 4 半音，约 1 秒
+    ionAssemble: 'sfx/ion_assemble.wav?v=20261221.02'  // 离子重组：同一音效倒放+升调，约 1 秒
   };
   function volFor(name){ return name === 'pencil' ? VOL * PENCIL_MUL : VOL; }
 
