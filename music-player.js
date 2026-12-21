@@ -15,7 +15,7 @@
    ============================================================ */
 (function(global){
   'use strict';
-  var VERSION = '20261220.17';
+  var VERSION = '20261220.18';
   if(global.__MUSIC_PLAYER) return;
   global.__MUSIC_PLAYER = VERSION;
 
@@ -59,6 +59,7 @@
   var underwater = false;
   var uwSrc = null;               // 当前 audible 音源是否为水下版
   var fadeRAF = 0, fadeTimer = 0; // 交叉淡入淡出
+  var crossfadeToken = 0;         // 每次切源/取消使旧的异步回调失效，避免快速连点误停新音源
   var FADE_MS = 520;
   var MASTER_VOL = 0.7;           // 整体音量上限：调小约 30%，交叉淡入淡出也按此比例缩放
 
@@ -315,6 +316,7 @@
     return Math.max(0, Math.min(t, el.duration - 0.1));
   }
   function cancelFade(commit){
+    crossfadeToken++; // 旧切源的 finish/fail 一律作废
     var wasFading = !!fadeRAF;
     if(fadeRAF){ cancelAnimationFrame(fadeRAF); fadeRAF = 0; }
     if(fadeTimer){ clearTimeout(fadeTimer); fadeTimer = 0; }
@@ -346,23 +348,32 @@
     el.load();
   }
   // 播放态：新音源先后台加载并 seek 到当前进度，再交叉淡入淡出，旧音源全程不中断。
+  // 手机端关键：play() 必须在点击菜单的同一手势上下文（MutationObserver 微任务）里发起。
+  // 若等到 canplay 异步回调才 play，iOS Safari 会以“非用户手势”拒绝，错误被吞掉后
+  // 旧音源仍在淡出结束时被 pause，表现为切到 ARTICLES 音乐断掉。
   function crossfadeSource(){
     if(!started || uwSrc === underwater) return;
+    var myToken = ++crossfadeToken;
     var from = activeAudio, to = otherAudio;
     var target = trackURL(underwater);
     var done = false;
-    function finish(){
-      if(done) return;
+    var resumeAt = from.duration ? from.currentTime : 0;
+    var shouldPlay = !from.paused;
+    function fail(){
+      if(done || myToken !== crossfadeToken) return;
       done = true;
       fadeTimer = 0;
-      var resumeAt = from.duration ? from.currentTime : 0;
-      var shouldPlay = !from.paused;
+      if(fadeRAF) cancelFade(false); // 已开始淡入则撤销，保留旧源继续出声
+      to.pause(); to.volume = 0;
+      to.removeAttribute('src'); to.load();
+      from.volume = MASTER_VOL;
+      if(ctrlBtn) ctrlBtn.textContent = activeAudio.paused ? '▶' : '❚❚';
+    }
+    function finish(){
+      if(done || myToken !== crossfadeToken) return;
+      done = true;
+      fadeTimer = 0;
       try { to.currentTime = clampTime(to, resumeAt); } catch(e){}
-      to.volume = 0;
-      if(shouldPlay){
-        var p = to.play();
-        if(p && p.catch) p.catch(function(){});
-      }
       var t0 = performance.now();
       function step(now){
         var k = Math.min(1, (now - t0)/FADE_MS);
@@ -385,20 +396,17 @@
       }
       fadeRAF = requestAnimationFrame(step);
     }
-    function fail(){
-      if(done) return;
-      done = true;
-      fadeTimer = 0;
-      to.pause();
-      to.removeAttribute('src');
-      to.load();
-      swapSourceImmediate(); // 新源加载失败时退回单元素切换，至少不静音
-    }
-    fadeTimer = setTimeout(fail, 6000);
-    to.addEventListener('canplay', finish, {once:true});
-    to.addEventListener('error', fail, {once:true});
+    to.volume = 0;
     to.src = target;
     to.load();
+    var kick = null;
+    try { kick = to.play(); } catch(e){ fail(); return; }
+    // play() 返回的 promise 在媒体可播放时 resolve，等价于原来的 canplay，
+    // 但调用发生在手势里，移动端不会拦截。
+    if(kick && kick.then) kick.then(finish, fail);
+    else to.addEventListener('canplay', finish, {once:true});
+    to.addEventListener('error', fail, {once:true});
+    fadeTimer = setTimeout(fail, 6000);
   }
   function applyUnderwater(on){
     underwater = on;

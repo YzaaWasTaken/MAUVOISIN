@@ -534,6 +534,18 @@ img,video{-webkit-user-drag:none;user-select:none}
 .modal__close:hover{color:var(--fg)}
 .modal__body{padding:18px}
 .modal__footer{display:flex;gap:8px;justify-content:flex-end;padding:14px 18px;border-top:1px solid var(--line)}
+/* CONTACT 更新公告 */
+.announce{margin-top:24px;padding-top:16px;border-top:1px solid var(--line-2)}
+.announce__head{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--fg-dim);margin-bottom:12px}
+.announce__stamp{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:.06em}
+.announce__title{font-size:12px;line-height:1.6;margin-bottom:5px}
+.announce__body{font-family:var(--sans);font-size:11px;line-height:1.8;color:var(--fg-dim)}
+.announce__toggle{margin-top:14px;background:transparent;border:1px solid var(--line-2);color:var(--fg-dim);font-family:var(--mono);font-size:9px;letter-spacing:.12em;padding:7px 11px;cursor:pointer;transition:color .2s,border-color .2s}
+.announce__toggle:hover{color:var(--fg);border-color:var(--fg-dim)}
+.announce__history{margin-top:12px;max-height:280px;overflow-y:auto;border-top:1px solid var(--line)}
+.announce__item{padding:11px 0;border-bottom:1px solid var(--line)}
+.announce__meta{font-family:var(--mono);font-size:9px;letter-spacing:.08em;color:var(--fg-dim);margin-bottom:4px}
+.announce__item .announce__title{font-size:11px;margin-bottom:3px}
 
 .field{margin-bottom:14px}
 .field__label{display:block;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--fg-dim);margin-bottom:5px}

@@ -2978,6 +2978,7 @@ function openContact(){
       <p style="margin:0 0 18px;font-family:var(--sans);font-size:12px;letter-spacing:.06em">${esc(c.note)}</p>
       <div style="font-family:var(--mono);font-size:13px;letter-spacing:.08em">${esc(c.mail)}</div>
     </div>
+    ${window.MAUAnnouncements ? window.MAUAnnouncements.render() : ''}
   `, `<button class="admin-btn" onclick="closeModal()">CLOSE</button>`);
 }
 
