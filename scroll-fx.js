@@ -372,5 +372,5 @@
     };
   }
 
-  window.__LAB_SCROLL_FX = '20261220.01';
+  window.__LAB_SCROLL_FX = '20261221.01';
 })();
