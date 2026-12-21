@@ -787,8 +787,9 @@ textarea.field__input{resize:vertical;min-height:60px;line-height:1.5}
   .viewer__nav--prev{left:10px}
   .viewer__nav--next{left:56px;right:auto}
   .article-reader__nav{top:8px;bottom:auto;transform:none;width:38px;height:38px}
-  .article-reader__nav--prev{left:10px}
-  .article-reader__nav--next{left:56px;right:auto}
+  /* 手机端左右键移到右侧，避免盖住左上角 BACK 取消键 */
+  .article-reader__nav--prev{left:auto;right:56px}
+  .article-reader__nav--next{left:auto;right:10px}
   .viewer__info{padding-top:0}
 
   .about-layout{flex-direction:column;padding-top:var(--nav-h)}
