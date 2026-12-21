@@ -13,7 +13,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '20261220.11';
+  const VERSION = '20261220.12';
   if (window.__PT_VERSION === VERSION) return;
   window.__PT_VERSION = VERSION;
 
@@ -338,6 +338,10 @@
       const started = performance.now();
       let parts = null;
       let settled = false;
+      // 手机浏览器对大图会边下边扫描渲染（先局部后全部）。解码完成前先隐藏
+      // 图片本身，lazy 的 90ms 空窗期就只剩黑底，不会再闪半张扫描中的图。
+      if (lazy) img.style.visibility = 'hidden';
+      const showImage = () => { if (lazy) img.style.visibility = ''; };
 
       const ensureParts = () => {
         if (!parts) {
@@ -353,6 +357,7 @@
       const done = () => {
         if (settled) return;
         settled = true;
+        showImage();
         // release the viewer's loading-only min-height so each image returns
         // to its natural height and the media-list gap stays even.
         if (host && host.classList) host.classList.remove('is-loading');
@@ -368,6 +373,7 @@
           // a fast path that skips done() would leave the wrapper stretched.
           if (lazy && performance.now() - started < DEFER_MS && !parts) {
             settled = true;
+            showImage();
             if (host && host.classList) host.classList.remove('is-loading');
             return;
           }
