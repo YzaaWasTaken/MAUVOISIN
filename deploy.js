@@ -643,6 +643,41 @@ function deleteItem(id){
 /* ============================================================
    ABOUT (Branch + Desktop Desk)
    ============================================================ */
+// 手机端桌面下半部分固定文字列表：每行一个物品标题，点击复用桌面 sheet 的聚焦动画
+function renderAboutMobileList(){
+  const box = document.getElementById('aboutMobileList');
+  if(!box) return;
+  const rows = box.querySelector('.about-mobile-list__rows');
+  if(!rows) return;
+  rows.innerHTML = '';
+  const sheets = (APP.sheets || []).filter(s => s.branchId === APP.activeBranch)
+    .sort((a,b) => (a.z || 0) - (b.z || 0));
+  sheets.forEach(s => {
+    const pages = s.isArchive ? (s.pages || []) : (s.itemId ? [s.itemId] : []);
+    if(!pages.length) return;
+    const item = (APP.aboutMedia || []).find(it => it.id === (pages[s.pageIndex || 0] || pages[0]));
+    const title = s.isArchive ? '档案纸' : ((item && item.title) || 'UNTITLED');
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'about-mobile-list__row';
+    el.setAttribute('data-cursor-title', title);
+    const label = document.createElement('span');
+    label.textContent = title;
+    const arrow = document.createElement('span');
+    arrow.className = 'about-mobile-list__arrow';
+    arrow.textContent = '↗';
+    el.appendChild(label);
+    el.appendChild(arrow);
+    el.onclick = function(e){
+      e.stopPropagation();
+      const dom = document.querySelector('#aboutDesk .sheet[data-id="' + s.id + '"]');
+      if(dom && typeof handleSheetClick === 'function') handleSheetClick(dom, s);
+      else if(typeof openArchiveViewer === 'function') openArchiveViewer(s.id);
+    };
+    rows.appendChild(el);
+  });
+}
+
 function renderAbout(){
   // 核心容错：若未选激活分支，自动激活第一项
   if(!APP.activeBranch && APP.branches.length > 0){
@@ -653,6 +688,7 @@ function renderAbout(){
   if(APP.activeBranch){
     renderSheets();
     renderAboutTags();
+    renderAboutMobileList();
   } else {
     document.getElementById('aboutEmpty').style.display = 'flex';
     document.getElementById('aboutDesk').querySelectorAll('.sheet').forEach(s => s.remove());

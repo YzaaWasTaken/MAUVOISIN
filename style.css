@@ -285,6 +285,7 @@ img,video{-webkit-user-drag:none;user-select:none}
 
 .about-desk__empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;color:var(--fg-dim);font-size:12px;letter-spacing:.08em;text-align:center}
 .about-desk__empty p{max-width:240px;line-height:1.6}
+.about-mobile-list{display:none}
 
 /* === BUMPTOP 物理桌面散页与便利贴 === */
 .about-desk{
@@ -861,6 +862,35 @@ textarea.field__input{resize:vertical;min-height:60px;line-height:1.5}
   .sheet{touch-action:none;cursor:grab}
   .sheet.is-dragging{cursor:grabbing}
   .archive-viewer img{max-width:96vw;max-height:76vh}
+
+  /* 手机端桌面下半部分的固定文字列表：内部滚动，不带动页面 */
+  .about-mobile-list{
+    position:absolute;left:0;right:0;bottom:0;z-index:9010;
+    height:42%;min-height:180px;max-height:300px;
+    display:flex;flex-direction:column;
+    background:rgba(0,0,0,.86);backdrop-filter:blur(8px);
+    border-top:1px solid var(--line-2);
+  }
+  .about-mobile-list__head{
+    flex:0 0 auto;padding:9px 12px 7px;
+    font-family:var(--mono);font-size:9px;letter-spacing:.16em;
+    color:var(--fg-dim);text-transform:uppercase;
+    border-bottom:1px solid var(--line);
+  }
+  .about-mobile-list__rows{
+    flex:1;overflow-y:auto;overscroll-behavior:contain;
+    touch-action:pan-y;-webkit-overflow-scrolling:touch;
+  }
+  .about-mobile-list__row{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    width:100%;padding:11px 14px;
+    border:0;border-bottom:1px solid var(--line-2);
+    background:transparent;color:var(--fg);
+    font-family:var(--mono);font-size:12px;letter-spacing:.04em;text-align:left;
+    cursor:pointer;transition:background .16s,color .16s;
+  }
+  .about-mobile-list__row:active{background:var(--fg);color:var(--bg)}
+  .about-mobile-list__arrow{flex:0 0 auto;font-size:10px;color:var(--fg-dim)}
 }
 
 [data-cursor-title]{cursor:none}
