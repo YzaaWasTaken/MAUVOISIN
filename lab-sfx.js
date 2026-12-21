@@ -13,7 +13,7 @@
    ============================================================ */
 (function(global){
   'use strict';
-  var VERSION = '20261221.02';
+  var VERSION = '20261221.03';
   if(global.__LAB_SFX) return;
   global.__LAB_SFX = VERSION;
 
@@ -58,17 +58,64 @@
     return pick;
   }
 
+  var ION_POOL_SIZE = 4;
   var pools = {};
+  var poolIdx = {};
   Object.keys(SOUND_SRC).forEach(function(name){
     if(name === 'grass') return; // 滚动音单独管理，不进点击池
-    var el = document.createElement('audio');
-    el.src = SOUND_SRC[name];
-    el.preload = 'auto';
-    el.volume = volFor(name);
-    el.style.display = 'none';
-    document.body.appendChild(el);
-    pools[name] = el;
+    // 只有离子唤回音需要零等待：启动时预建 4 个已预加载节点轮换。
+    // 其它点击音保持单节点 + 克隆，避免一次开几十个 audio 抢占缓冲。
+    var count = (name === 'ionBreak' || name === 'ionAssemble') ? ION_POOL_SIZE : 1;
+    var arr = [];
+    for(var i = 0; i < count; i++){
+      var el = document.createElement('audio');
+      el.src = SOUND_SRC[name];
+      el.preload = 'auto';
+      el.volume = volFor(name);
+      el.style.display = 'none';
+      document.body.appendChild(el);
+      arr.push(el);
+    }
+    pools[name] = arr;
+    poolIdx[name] = 0;
   });
+
+  // 离子唤回音走 Web Audio：启动时就 fetch + decode 成 AudioBuffer，
+  // 唤回时直接 start()，完全避开 <audio> 的重新取数据/解码延迟。
+  var ionCtx = null;
+  var ionBuffers = {};
+  function ensureIonAudio(){
+    if(ionCtx) return;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if(!AC || typeof fetch !== 'function') return;
+    try { ionCtx = new AC(); } catch (e) { return; }
+    ['ionBreak', 'ionAssemble'].forEach(function(name){
+      fetch(SOUND_SRC[name]).then(function(r){ return r.arrayBuffer(); })
+        .then(function(buf){ return ionCtx.decodeAudioData(buf); })
+        .then(function(decoded){ ionBuffers[name] = decoded; })
+        .catch(function(){});
+    });
+    var unlock = function(){ if(ionCtx && ionCtx.state === 'suspended') ionCtx.resume(); };
+    ['pointerdown', 'keydown', 'touchstart'].forEach(function(ev){
+      window.addEventListener(ev, unlock, { passive: true });
+    });
+  }
+  function playIon(name){
+    ensureIonAudio();
+    if(!ionCtx || !ionBuffers[name]) return false;
+    if(ionCtx.state === 'suspended') ionCtx.resume();
+    try {
+      var src = ionCtx.createBufferSource();
+      src.buffer = ionBuffers[name];
+      var gain = ionCtx.createGain();
+      gain.gain.value = volFor(name);
+      src.connect(gain);
+      gain.connect(ionCtx.destination);
+      src.start(0);
+      return true;
+    } catch (e) { return false; }
+  }
+  ensureIonAudio();
 
   var lastPlay = {};
   function play(name){
@@ -76,14 +123,26 @@
     var now = performance.now();
     if(now - (lastPlay[name] || 0) < 24) return; // 同音极短连击去重，避免爆音
     lastPlay[name] = now;
-    // 克隆节点播放，快速连续点击不会互相截断。
-    var el = pools[name].cloneNode(false);
-    el.volume = volFor(name);
-    el.style.display = 'none';
-    document.body.appendChild(el);
-    el.addEventListener('ended', function(){ if(el.parentNode) el.parentNode.removeChild(el); });
-    var p = el.play();
-    if(p && p.catch) p.catch(function(){ if(el.parentNode) el.parentNode.removeChild(el); });
+    if((name === 'ionBreak' || name === 'ionAssemble') && playIon(name)) return;
+    var arr = pools[name];
+    if(arr.length === 1){
+      // 原行为：克隆节点，快速连点不会互相截断。
+      var el = arr[0].cloneNode(false);
+      el.volume = volFor(name);
+      el.style.display = 'none';
+      document.body.appendChild(el);
+      el.addEventListener('ended', function(){ if(el.parentNode) el.parentNode.removeChild(el); });
+      var p = el.play();
+      if(p && p.catch) p.catch(function(){ if(el.parentNode) el.parentNode.removeChild(el); });
+      return;
+    }
+    // 离子音：复用预加载节点，不再临时取数据/解码。
+    var ion = arr[poolIdx[name] % arr.length];
+    poolIdx[name] = (poolIdx[name] + 1) % arr.length;
+    try { ion.pause(); ion.currentTime = 0; } catch (_) {}
+    ion.volume = volFor(name);
+    var p2 = ion.play();
+    if(p2 && p2.catch) p2.catch(function(){});
   }
 
   var INTERACTIVE = [
