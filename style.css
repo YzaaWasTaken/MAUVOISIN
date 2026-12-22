@@ -866,7 +866,7 @@ textarea.field__input{resize:vertical;min-height:60px;line-height:1.5}
   /* 手机端桌面下半部分的固定文字列表：内部滚动，不带动页面 */
   .about-mobile-list{
     position:absolute;left:0;right:0;bottom:0;z-index:9010;
-    height:42%;min-height:180px;max-height:300px;
+    height:calc(100% - 130px);min-height:180px;max-height:none;
     display:flex;flex-direction:column;
     background:rgba(0,0,0,.86);backdrop-filter:blur(8px);
     border-top:1px solid var(--line-2);

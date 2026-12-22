@@ -643,6 +643,14 @@ function deleteItem(id){
 /* ============================================================
    ABOUT (Branch + Desktop Desk)
    ============================================================ */
+// 过滤指向已删除媒体的历史 sheet，避免列表出现 UNTITLED / 桌面计数虚高
+function hasValidSheetMedia(s){
+  if(s.isSticky) return true;
+  const media = APP.aboutMedia || [];
+  if(s.isArchive) return (s.pages || []).some(id => media.some(it => it.id === id));
+  return media.some(it => it.id === s.itemId);
+}
+
 // 手机端桌面下半部分固定文字列表：每行一个物品标题，点击复用桌面 sheet 的聚焦动画
 function renderAboutMobileList(){
   const box = document.getElementById('aboutMobileList');
@@ -650,7 +658,7 @@ function renderAboutMobileList(){
   const rows = box.querySelector('.about-mobile-list__rows');
   if(!rows) return;
   rows.innerHTML = '';
-  const sheets = (APP.sheets || []).filter(s => s.branchId === APP.activeBranch)
+  const sheets = (APP.sheets || []).filter(s => s.branchId === APP.activeBranch && hasValidSheetMedia(s))
     .sort((a,b) => (a.z || 0) - (b.z || 0));
   sheets.forEach(s => {
     const pages = s.isArchive ? (s.pages || []) : (s.itemId ? [s.itemId] : []);
@@ -830,7 +838,7 @@ function renderSheets(){
   desk.querySelectorAll('.sheet').forEach(s => s.remove());
   normalizeZOrder();
 
-  let sheets = APP.sheets.filter(s => s.branchId === APP.activeBranch);
+  let sheets = APP.sheets.filter(s => s.branchId === APP.activeBranch && hasValidSheetMedia(s));
 
   if(!sheets.length){
     if(toolbar) toolbar.style.display = APP.activeBranch ? 'flex' : 'none';
@@ -866,7 +874,9 @@ function renderSheets(){
       maxX = Math.max(maxX, (s.x || 0) + d.w);
       maxY = Math.max(maxY, (s.y || 0) + d.h);
     });
-    const deskH = desk.clientHeight || window.innerHeight * 0.7;
+    const listBox = document.getElementById('aboutMobileList');
+    const listH = listBox ? listBox.getBoundingClientRect().height : 0;
+    const deskH = Math.max(160, (desk.clientHeight || window.innerHeight * 0.7) - listH);
     APP._deskScale = Math.max(0.22, Math.min(1, (deskW - 24) / maxX, (deskH - 24) / maxY));
   } else {
     APP._deskScale = 1;
@@ -3204,7 +3214,7 @@ function toast(msg, ok){
    ============================================================ */
 async function init(){
   try {
-    const resp = await fetch('data.json?v=20261220.21');
+    const resp = await fetch('data.json?v=20261222.01');
     if(!resp.ok) throw new Error('data.json not found');
     const data = await resp.json();
 
