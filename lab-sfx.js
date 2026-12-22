@@ -9,11 +9,11 @@
    · ABOUT 其余内部（分支 / 工具条 / 侧栏 / 档案查看器）→ switch9
    · 菜单 / 大标题 / CONTACT / 视图切换 → switch38
    · 主动滚轮 / 触控板滑动（wheel）→ scroll：滑动从头播放，停则停，惯性滚动不发声，0.5 倍速
-   仅 animation-lab.html 加载；编辑版 / 部署版不受影响。
+   仅 animation-lab.html 与部署版（index.html）加载；编辑版不受影响。
    ============================================================ */
 (function(global){
   'use strict';
-  var VERSION = '20261221.03';
+  var VERSION = '20261222.11';
   if(global.__LAB_SFX) return;
   global.__LAB_SFX = VERSION;
 
@@ -287,16 +287,13 @@
     src.start(0);
   }
 
-  /* ---------- 滚动环境音：只在主动滚轮/触控板滑动时发声，惯性滚动不发声 ----------
-     只监听 wheel（真实输入），不监听 scroll —— 站点的惯性滚动会连发 scroll 事件。
-     macOS 触控板在手指离开后仍会持续发 wheel 事件（delta 逐帧衰减的惯性尾段），
-     所以不能只靠「140ms 无 wheel 即停」；这里额外做 delta 衰减检测：
-     delta 连续递减并跌到本次峰值的 35% 以下 → 判定手指已离开 → 立即停声并锁定，
-     惯性事件不再续命；直到出现明显抬升的新 delta（新的主动推动）才解锁重新发声。
-     一次主动滑动 = 一次 gesture：从头播放不循环、连续 wheel 不重播。
-     以 SCROLL_RATE 倍速播放（0.5 倍速时约 8.6s 播完）。 */
-  var grassEl = null, grassGesture = false, grassStopTimer = 0;
-  var wheelDeltas = [], inertiaLocked = false, inertiaIdleTimer = 0;
+  /* ---------- 滚动环境音：与阅读器翻页共用同一套手指追踪判定 ----------
+     delta 衰减追踪手指：主动推动首帧从头播放；一旦进入惯性尾段（连续 3 次
+     递减且低于峰值 35%）即判定手指离开，立刻停声并忽略尾段，无需等音效播完；
+     惯性中 delta 明显抬升视为新推动，立即重新播放。与 reader-settings.js
+     的翻页同起同落，鼠标滚轮每格仍是一次独立手势。以 SCROLL_RATE 倍速播放。 */
+  var grassEl = null, grassGesture = false, grassInertia = false, grassStopTimer = 0;
+  var grassPeak = 0, grassLast = 0, grassDecay = 0;
   function initGrass(){
     if(grassEl) return;
     grassEl = document.createElement('audio');
@@ -311,60 +308,55 @@
   }
   function grassSilence(){
     grassGesture = false;
+    grassInertia = false;
+    grassPeak = 0;
+    grassLast = 0;
+    grassDecay = 0;
     if(grassEl){ grassEl.pause(); try { grassEl.currentTime = 0; } catch(e){} }
   }
+  function grassStart(){
+    grassGesture = true;
+    grassInertia = false;
+    try { grassEl.currentTime = 0; } catch(e){}
+    grassEl.playbackRate = SCROLL_RATE; // load 后重置一次，确保倍速生效
+    var p = grassEl.play();
+    if(p && p.catch) p.catch(function(){});
+  }
   function grassTouch(e){
+    // PAGE mode is click-only: no wheel paging and no scroll ambience there.
+    var reader = document.getElementById('articleReader');
+    if(reader && reader.classList.contains('is-open') && reader.classList.contains('is-paginated')) return;
     initGrass();
     var d = Math.abs(e.deltaY || e.deltaX || 0);
-    if(d <= 0) return;
-    var prev = wheelDeltas.length ? wheelDeltas[wheelDeltas.length-1] : 0;
-
-    // 惯性锁定中：忽略衰减事件，不发声也不续命；明显抬升视为新的主动推动 → 解锁
-    if(inertiaLocked){
-      if(d > prev * 1.8 && d > 2){
-        inertiaLocked = false;
-        wheelDeltas = [];
-        if(inertiaIdleTimer){ clearTimeout(inertiaIdleTimer); inertiaIdleTimer = 0; }
-      } else {
-        wheelDeltas.push(d);
-        if(wheelDeltas.length > 8) wheelDeltas.shift();
-        if(inertiaIdleTimer) clearTimeout(inertiaIdleTimer);
-        inertiaIdleTimer = setTimeout(function(){
-          inertiaIdleTimer = 0; inertiaLocked = false; wheelDeltas = [];
-        }, 300);
-        return;
+    if(d < 1) return;
+    if(grassInertia){
+      // Ignore the decaying tail until a real new push.
+      if(d >= 5 && d > grassLast * 2 && d > grassPeak * 0.4){
+        grassPeak = d; grassLast = d; grassDecay = 0;
+        grassStart();
+      } else grassLast = d;
+    } else if(!grassGesture){
+      if(d < 5) return;
+      grassPeak = d; grassLast = d; grassDecay = 0;
+      grassStart();
+    } else if(d > grassLast + 2 || d > grassPeak * 1.3){
+      grassPeak = d; grassLast = d; grassDecay = 0;
+      grassStart();
+    } else {
+      if(d < grassLast) grassDecay++;
+      else grassDecay = 0;
+      grassPeak = Math.max(grassPeak, d);
+      grassLast = d;
+      if(grassDecay >= 3 && d <= grassPeak * 0.35){
+        grassSilence(); // finger left: stop immediately
+        grassInertia = true;
       }
-    }
-
-    // 主动滑动中：检测 delta 连续递减并跌破峰值 → 判定进入惯性尾段
-    if(!inertiaLocked && wheelDeltas.length >= 3){
-      var peak = Math.max.apply(null, wheelDeltas);
-      var t = wheelDeltas.slice(-3);
-      if(t[0] > t[1] && t[1] > t[2] && d < t[2] && d < peak * 0.35){
-        inertiaLocked = true;
-        grassSilence();
-        if(grassStopTimer){ clearTimeout(grassStopTimer); grassStopTimer = 0; }
-        wheelDeltas.push(d);
-        return;
-      }
-    }
-
-    wheelDeltas.push(d);
-    if(wheelDeltas.length > 8) wheelDeltas.shift();
-
-    if(!grassGesture){
-      grassGesture = true;
-      try { grassEl.currentTime = 0; } catch(e){}
-      grassEl.playbackRate = SCROLL_RATE; // load 后重置一次，确保倍速生效
-      var p = grassEl.play();
-      if(p && p.catch) p.catch(function(){});
     }
     if(grassStopTimer) clearTimeout(grassStopTimer);
     grassStopTimer = setTimeout(function(){
       grassStopTimer = 0;
-      wheelDeltas = [];
       grassSilence();
-    }, 140);
+    }, 90);
   }
   window.addEventListener('wheel', grassTouch, { passive:true });
 
@@ -396,7 +388,7 @@
       return grassEl ? {
         paused: grassEl.paused, currentTime: Math.round(grassEl.currentTime*100)/100,
         volume: grassEl.volume, rate: grassEl.playbackRate, gesture: grassGesture,
-        inertia: inertiaLocked, src: grassEl.getAttribute('src')
+        inertia: grassInertia, src: grassEl.getAttribute('src')
       } : null;
     },
     play: play,

@@ -9,13 +9,18 @@
 
   var LIST = [
     {
+      date: '2026-12-22 20:22',
+      title: '文章阅读器设置与分页模式',
+      body: '阅读器新增设置面板（主题 / 浏览模式 / 关闭）：默认连续滑动 SCROLL，可切到 PAGE 按自然段与标题整块分页，点击下半屏下一页、上半屏上一页；设置按钮与 MODE 悬停预设改为弹性动效。'
+    },
+    {
       date: '2026-12-21 11:15',
       title: 'CONTACT 编辑方式与手机音乐修复',
       body: 'CONTACT 现在可以整块文本编辑（空行分段）；修复手机端从其他菜单切到 ARTICLES 时音乐中断的问题。'
     }
   ];
 
-  var VERSION = '20261221.01';
+  var VERSION = '20261222.01';
   if(global.__MAU_ANNOUNCEMENTS === VERSION) return;
   global.__MAU_ANNOUNCEMENTS = VERSION;
 

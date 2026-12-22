@@ -23,7 +23,7 @@
 *{margin:0;padding:0;box-sizing:border-box}
 html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;scroll-behavior:smooth}
 body{font-family:var(--mono);background:var(--bg);color:var(--fg);overflow-x:hidden;cursor:none}
-body.modal-open{overflow:hidden}
+body.modal-open,body.rs-panel-open{overflow:hidden}
 @media(pointer:coarse){body{cursor:auto}.cursor,.cursor-info,.ghost-typing,.ghost-code,.ghost-error{display:none!important}}
 img,video{-webkit-user-drag:none;user-select:none}
 ::selection{background:var(--fg);color:var(--bg)}
@@ -677,11 +677,122 @@ textarea.field__input{resize:vertical;min-height:60px;line-height:1.5}
 .article-reader__nav--next{right:12px}
 .article-reader__btn--danger:hover{background:var(--danger);color:#fff}
 
-.article-reader__body{max-width:680px;margin:0 auto;padding:60px 24px 120px}
+/* ---- reader settings (gear / theme / mode / bookmarks) ---- */
+.article-reader.has-settings .article-reader__nav--next{right:60px}
+.article-reader__body{max-width:680px;margin:0 auto;padding:60px 24px 120px;transition:opacity .18s ease}
+.article-reader.is-paginated{overflow:hidden}
+.article-reader.is-paginated .article-reader__body{padding-top:calc(var(--nav-h) + 20px);padding-bottom:0;min-height:calc(100vh - var(--nav-h));overflow:hidden;overscroll-behavior:none;touch-action:none}
+.article-reader.is-paginated .article-reader__body.is-turning{opacity:0}
+.article-reader.is-paginated .article-reader__page{display:none}
+.article-reader.is-paginated .article-reader__page.is-current{display:block}
+.article-reader.is-paginated .article-reader__doc-title,
+.article-reader.is-paginated .article-reader__doc-meta,
+.article-reader.is-paginated .article-reader__content{animation:none!important;opacity:1!important;transform:none!important}
+.article-reader.is-paginated .article-reader__content{min-height:0;display:flow-root}
+.article-reader.is-paginated .article-reader__content > p,
+.article-reader.is-paginated .article-reader__content > div:not(.article-reader__doc-meta):not(.article-summaries):not(.article-front-divider){margin-bottom:24px}
+.article-reader.is-paginated .article-reader__content > :last-child{margin-bottom:0}
+.rs-pagination-measure{position:absolute!important;left:-99999px!important;top:0!important;visibility:hidden;pointer-events:none}
+.rs-pagination-measure .article-reader__content{min-height:0!important;display:flow-root}
+.rs-pagination-measure .article-reader__content > p,
+.rs-pagination-measure .article-reader__content > div:not(.article-reader__doc-meta):not(.article-summaries):not(.article-front-divider){margin-bottom:24px}
+.rs-pagination-measure .article-reader__content > :last-child{margin-bottom:0}
+
+/* Reader settings: three stacked buttons floating over a blurred article.
+   Hover language follows codrops ButtonHoverStyles (fill shrinks, outline grows),
+   with springy overshoot and squash on press so it feels livelier than the rest. */
+.rs-btn{
+  --mx:0px;--my:0px;
+  --spring:cubic-bezier(.2,1.55,.35,1);
+  cursor:none;user-select:none;position:relative;
+  font-family:var(--mono);letter-spacing:.1em;text-transform:uppercase;
+  border:0;background:transparent;color:var(--fg);
+  transform:translate3d(var(--mx),var(--my),0);
+  transition:transform .42s var(--spring);
+  -webkit-tap-highlight-color:transparent;
+}
+.rs-btn:hover{transition:transform .08s linear}
+.rs-btn:active{transform:translate3d(var(--mx),var(--my),0) scale(.9)}
+/* Staggered spring pop when the panel opens */
+.rs-panel.is-open .rs-btn{animation:rsPop .46s var(--spring) backwards}
+.rs-panel.is-open .rs-btn--locate{animation-delay:.02s}
+.rs-panel.is-open .rs-btn--resize{animation-delay:.08s}
+.rs-panel.is-open .rs-btn--go{animation-delay:.14s}
+@keyframes rsPop{
+  from{opacity:0;transform:translate3d(var(--mx),calc(var(--my) + 14px),0) scale(.84)}
+  to{opacity:1;transform:translate3d(var(--mx),var(--my),0) scale(1)}
+}
+/* LOCATE (theme) — pill fill shrinks inside a growing pill outline */
+.rs-btn--locate{
+  border-radius:999px;padding:12px 34px;
+  font-family:Georgia,serif;font-size:16px;letter-spacing:.02em;
+  color:var(--fg);
+  min-width:170px;text-align:center;
+}
+.rs-btn--locate::before,.rs-btn--locate::after{
+  content:"";position:absolute;inset:0;border-radius:999px;
+  transition:transform .34s var(--spring),opacity .34s var(--spring);
+  pointer-events:none;z-index:-1;
+}
+.rs-btn--locate::before{background:var(--surface-2);opacity:1;transform:scale(1)}
+.rs-btn--locate::after{border:1px solid var(--fg);opacity:0;transform:scale(.82)}
+.rs-btn--locate:hover::before{transform:scale(.88)}
+.rs-btn--locate:hover::after{opacity:1;transform:scale(1)}
+.rs-btn--locate:hover .rs-theme__label{color:var(--fg)}
+/* RESIZE (mode) — solid block shrinks inside a growing frame;
+   hover previews the alternate mode with a codrops-style vertical text swap */
+.rs-btn--resize{
+  position:relative;overflow:hidden;
+  padding:0;min-width:170px;height:42px;text-align:center;
+  font-family:Georgia,serif;font-size:15px;font-style:italic;
+}
+.rs-btn--resize .rs-mode__label{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  background:var(--fg);color:var(--bg);
+  transition:transform .36s var(--spring),opacity .36s var(--spring);
+}
+.rs-mode__label--preview{transform:translateY(100%);opacity:0}
+.rs-btn--resize:hover .rs-mode__label--current{transform:translateY(-100%);opacity:0}
+.rs-btn--resize:hover .rs-mode__label--preview{transform:translateY(0);opacity:1}
+.rs-btn--resize.is-suppressed:hover .rs-mode__label--current{transform:translateY(0);opacity:1}
+.rs-btn--resize.is-suppressed:hover .rs-mode__label--preview{transform:translateY(100%);opacity:0}
+.rs-btn--resize::after{
+  content:"";position:absolute;inset:0;border:1px solid var(--fg);
+  opacity:0;transform:scale(.82);
+  transition:transform .34s var(--spring),opacity .34s var(--spring);
+  pointer-events:none;
+}
+.rs-btn--resize:hover::after{opacity:1;transform:scale(1)}
+/* GO (close) — thin ring thickens and rotates the cross slightly */
+.rs-btn--go{
+  width:48px;height:48px;border-radius:50%;
+  background:transparent;color:var(--fg);
+  border:1px solid var(--fg-dim);
+  display:flex;align-items:center;justify-content:center;
+  font-size:20px;line-height:1;
+  transition:transform .12s linear,border-width .3s var(--spring),border-color .3s var(--spring);
+}
+.rs-btn--go:hover{border-width:3px;border-color:var(--fg)}
+.rs-btn--go .rs-close__mark{display:block;transition:transform .34s var(--spring)}
+.rs-btn--go:hover .rs-close__mark{transform:rotate(90deg) scale(1.14)}
+.rs-btn--go:active .rs-close__mark{transform:rotate(135deg) scale(.82)}
+/* gear in the reader bar: bare glyph, no ring — springy tilt + press */
+.rs-gear{display:flex;align-items:center;justify-content:center;line-height:1;width:30px;height:30px;font-size:16px;background:transparent;border:0;color:var(--fg-dim);transition:color .2s,transform .46s var(--spring);transform-origin:center}
+.rs-gear:hover{color:var(--fg);transform:rotate(45deg) scale(1.14)}
+.rs-gear:active{transform:rotate(90deg) scale(.82);transition-duration:.12s}
+.rs-gear.is-active{color:var(--fg);transform:rotate(90deg) scale(1.06)}
+.rs-gear.is-active:hover{transform:rotate(135deg) scale(1.12)}
+.article-reader__bar .rs-gear{width:30px;height:30px;font-size:15px}
+
+.rs-scrim{position:fixed;inset:0;z-index:9700;background:rgba(0,0,0,.15);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);opacity:0;pointer-events:none;transition:opacity .25s var(--ease)}
+.rs-scrim.is-open{opacity:1;pointer-events:auto}
+.rs-panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-46%) scale(.96);z-index:9800;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:16px;background:transparent;border:0;box-shadow:none;opacity:0;pointer-events:none;transition:opacity .28s var(--ease),transform .28s var(--ease)}
+.rs-panel.is-open{opacity:1;pointer-events:auto;transform:translate(-50%,-50%) scale(1)}
+.rs-close{width:48px;height:48px;padding:0}
 .article-reader__doc-title{font-size:28px;font-weight:700;letter-spacing:.02em;line-height:1.3;margin-bottom:6px;word-break:break-word;opacity:0;transform:translateY(20px);animation:fadeUp .6s var(--ease) .1s forwards}
 .article-reader__doc-meta{font-size:9px;color:var(--fg-dimer);letter-spacing:.1em;text-transform:uppercase;margin-bottom:30px;padding-bottom:14px;border-bottom:1px solid var(--line);opacity:0;transform:translateY(15px);animation:fadeUp .6s var(--ease) .15s forwards}
-.article-reader__content{font-family:var(--sans);font-size:15px;line-height:1.8;color:#ffffff!important;opacity:0;transform:translateY(8px);animation:fadeUp .32s var(--ease) .06s forwards;min-height:200px}
-.article-reader__content *{color:#ffffff!important}
+.article-reader__content{font-family:var(--sans);font-size:15px;line-height:1.8;color:var(--fg)!important;opacity:0;transform:translateY(8px);animation:fadeUp .32s var(--ease) .06s forwards;min-height:200px}
+.article-reader__content *{color:var(--fg)!important}
 .article-editor{color:#ffffff!important;caret-color:#ffffff}
 .article-editor *{color:#ffffff!important}
 .article-editor:empty:before{color:rgba(255,255,255,0.4)!important}
@@ -788,9 +899,12 @@ textarea.field__input{resize:vertical;min-height:60px;line-height:1.5}
   .viewer__nav--prev{left:10px}
   .viewer__nav--next{left:56px;right:auto}
   .article-reader__nav{top:8px;bottom:auto;transform:none;width:38px;height:38px}
-  /* 手机端左右键移到右侧，避免盖住左上角 BACK 取消键 */
+  /* 手机端左右键放右侧，避免盖住左上角 BACK 取消键 */
   .article-reader__nav--prev{left:auto;right:56px}
   .article-reader__nav--next{left:auto;right:10px}
+  .article-reader.has-settings .article-reader__nav--prev{left:auto;right:102px}
+  .article-reader.has-settings .article-reader__nav--next{left:auto;right:56px}
+  .article-reader__bar .rs-gear{width:38px;height:38px;font-size:17px}
   .viewer__info{padding-top:0}
 
   .about-layout{flex-direction:column;padding-top:var(--nav-h)}
