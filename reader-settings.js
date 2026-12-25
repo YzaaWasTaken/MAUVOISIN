@@ -5,7 +5,7 @@
 (function(){
   'use strict';
 
-  var VERSION = '20261225.03';
+  var VERSION = '20261225.04';
   var KEY_MODE = 'mauvoisin_reader_mode_v2';       // 'scroll' | 'page'
 
   var reader = null, bodyEl = null, actions = null;
@@ -314,7 +314,7 @@
     var all = bodyEl.querySelectorAll('[id^="hd_"]');
     var found = null;
     for(var j = 0; j < all.length; j++){
-      if(all[j].getBoundingClientRect().top <= r.top + 140) found = all[j].id;
+      if(all[j].getBoundingClientRect().top <= r.top + 200) found = all[j].id;
       else break;
     }
     return found;
@@ -330,6 +330,17 @@
     for(var i = 0; i < items.length; i++){
       if(i === idx) items[i].classList.add('is-active');
       else items[i].classList.remove('is-active');
+    }
+    var title = toc.querySelector('.article-toc__title');
+    if(title){
+      var prog = title.querySelector('.article-toc__progress');
+      if(!prog){
+        prog = document.createElement('span');
+        prog.className = 'article-toc__progress';
+        title.appendChild(prog);
+      }
+      function pad(n){ return n < 10 ? '0' + n : '' + n; }
+      prog.textContent = (idx >= 0 ? pad(idx + 1) : '00') + ' / ' + pad(items.length);
     }
   }
 
@@ -609,6 +620,16 @@
     }
   }
 
+  function observeToc(){
+    if(!window.MutationObserver) return;
+    var toc = document.getElementById('articleToc');
+    if(!toc) return;
+    var mo = new MutationObserver(function(){
+      if(reader && reader.classList.contains('is-open')) syncTocActive();
+    });
+    mo.observe(toc, { childList: true });
+  }
+
   function observeTheme(){
     if(!window.MutationObserver) return;
     var mo = new MutationObserver(syncTheme);
@@ -632,6 +653,7 @@
     }
     wrapReaderAPI();
     observeBody();
+    observeToc();
     observeTheme();
     addReaderEvents();
     applyMode();

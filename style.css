@@ -847,12 +847,15 @@ textarea.field__input{resize:vertical;min-height:60px;line-height:1.5}
 
 .article-toc{position:fixed;top:calc(var(--nav-h) + 20px);right:20px;width:200px;max-height:calc(100vh - var(--nav-h) - 40px);overflow-y:auto;z-index:9511;opacity:0;pointer-events:none;transition:opacity .3s var(--ease)}
 .article-toc.is-visible{opacity:1;pointer-events:auto}
-.article-toc__title{font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--fg-dim);margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
-.article-toc__item{display:block;font-size:10px;color:var(--fg-dim);cursor:none;padding:4px 0;transition:color .2s;line-height:1.4;word-break:break-word}
+.article-toc__title{display:flex;align-items:center;justify-content:space-between;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--fg-dim);margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.article-toc__progress{color:var(--fg);font-weight:700;letter-spacing:.06em}
+.article-toc__item{position:relative;display:block;font-size:10px;color:var(--fg-dim);cursor:none;padding:4px 0 4px 14px;transition:color .2s var(--ease),transform .25s var(--ease);line-height:1.4;word-break:break-word}
+.article-toc__item::before{content:"";position:absolute;left:0;top:50%;width:0;height:1px;background:var(--fg);transform:translateY(-50%);transition:width .25s var(--ease)}
 .article-toc__item:hover{color:var(--fg)}
-.article-toc__item.is-active{color:var(--fg);font-weight:700}
-.article-toc__item--h2{padding-left:12px}
-.article-toc__item--h3{padding-left:24px;font-size:9px}
+.article-toc__item.is-active{color:var(--fg);font-weight:700;transform:translateX(3px)}
+.article-toc__item.is-active::before{width:9px}
+.article-toc__item--h2{padding-left:26px}
+.article-toc__item--h3{padding-left:38px;font-size:9px}
 
 .editor-toolbar{display:flex;flex-wrap:wrap;gap:2px;padding:8px 12px;background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:var(--nav-h);z-index:9512}
 .editor-btn{font-size:10px;width:26px;height:26px;display:flex;align-items:center;justify-content:center;background:transparent;color:var(--fg-dim);border:1px solid transparent;cursor:none;transition:all .15s;font-family:var(--mono)}
