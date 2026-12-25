@@ -146,7 +146,7 @@
   // heading counts too, so <div><h1>...</h1></div> behaves the same as <h1>.
   function isFrontMatter(node){
     if(!node || node.nodeType !== 1 || !node.matches) return false;
-    return !!node.matches('.article-reader__doc-title, .article-reader__doc-meta, .article-summaries, .article-front-divider');
+    return !!node.matches('.article-reader__doc-title, .article-reader__doc-meta, .article-summaries, .article-front-divider, .article-reader__wordcount');
   }
 
   function isHeadingBlock(node){

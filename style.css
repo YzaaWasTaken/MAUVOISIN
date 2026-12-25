@@ -836,6 +836,7 @@ textarea.field__input{resize:vertical;min-height:60px;line-height:1.5}
 .article-summary{font-family:Georgia,"Times New Roman",serif;font-style:italic;font-size:14px;line-height:1.8;color:var(--fg);margin:0 0 8px;white-space:pre-wrap}
 .article-summary__label{font-style:italic;color:var(--fg-dim);margin-right:8px}
 .article-front-divider--reader{margin:18px 0 26px}
+.article-reader__wordcount{font-size:9px;color:var(--fg-dimer);letter-spacing:.1em;margin:-8px 0 22px}
 
 /* 阅读器内容：首次进入视口时渐显 */
 .reveal-item{opacity:0;transform:translateY(12px);transition:opacity .52s var(--ease),transform .52s var(--ease);transition-delay:calc(var(--rv-i,0) * 40ms)}

@@ -2459,6 +2459,16 @@ function getArticleSummaries(a){
   if(a && a.summary) return [a.summary];
   return [];
 }
+/* 正文字数：中日韩逐字计，连续英文/数字按词计；不含 HTML 标签与空白 */
+function countArticleWords(html){
+  const tmp = document.createElement('div');
+  tmp.innerHTML = html || '';
+  const text = tmp.textContent || '';
+  const cjk = (text.match(/[\u3400-\u9FFF\uF900-\uFAFF\u3040-\u30FF\uAC00-\uD7AF]/g) || []).length;
+  const words = (text.replace(/[\u3400-\u9FFF\uF900-\uFAFF\u3040-\u30FF\uAC00-\uD7AF]/g, ' ')
+    .match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g) || []).length;
+  return cjk + words;
+}
 
 /* 阅读器滚动渐显：每段内容第一次进入视口时淡入，之后不再重播 */
 const REVEALED_SECTIONS = new Set();
@@ -2625,6 +2635,7 @@ function buildReaderHTML(a){
     <h1 class="article-reader__doc-title" id="docTitleDisplay">${esc(a.title || 'UNTITLED')}</h1>
     <div class="article-reader__doc-meta">${formatDate(a.updated||a.created)} · ${a.locked ? 'LOCKED' : 'DRAFT'}</div>
     ${summaryHTML}
+    <div class="article-reader__wordcount">${countArticleWords(a.content).toLocaleString('en-US')} words</div>
     <div class="article-reader__content" id="articleContent" data-font="${fontSel}">${a.content || '<p style="color:var(--fg-dim)">No content yet.</p>'}</div>
   `;
 }
