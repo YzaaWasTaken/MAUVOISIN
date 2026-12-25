@@ -850,7 +850,7 @@ textarea.field__input{resize:vertical;min-height:60px;line-height:1.5}
 .article-toc__title{font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--fg-dim);margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
 .article-toc__item{display:block;font-size:10px;color:var(--fg-dim);cursor:none;padding:4px 0;transition:color .2s;line-height:1.4;word-break:break-word}
 .article-toc__item:hover{color:var(--fg)}
-.article-toc__item.is-active{color:var(--fg)}
+.article-toc__item.is-active{color:var(--fg);font-weight:700}
 .article-toc__item--h2{padding-left:12px}
 .article-toc__item--h3{padding-left:24px;font-size:9px}
 

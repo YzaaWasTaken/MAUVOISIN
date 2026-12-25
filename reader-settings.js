@@ -5,7 +5,7 @@
 (function(){
   'use strict';
 
-  var VERSION = '20261222.11';
+  var VERSION = '20261225.03';
   var KEY_MODE = 'mauvoisin_reader_mode_v2';       // 'scroll' | 'page'
 
   var reader = null, bodyEl = null, actions = null;
@@ -295,6 +295,42 @@
       else page.classList.remove('is-current');
     });
     reader.scrollTop = 0;
+    syncTocActive();
+  }
+
+  // Highlight the chapter the reader is currently on in the CONTENTS list.
+  // Headings carry id="hd_N" from generateTOC()/updateTOC(), matching the
+  // Nth .article-toc__item (and surviving pagination because blocks are cloned).
+  function activeHeadingId(){
+    if(!reader || !bodyEl) return null;
+    if(getMode() === 'page' && pages.length){
+      for(var i = Math.min(pageIndex, pages.length - 1); i >= 0; i--){
+        var hs = pages[i].querySelectorAll('[id^="hd_"]');
+        if(hs.length) return hs[hs.length - 1].id;
+      }
+      return null;
+    }
+    var r = reader.getBoundingClientRect();
+    var all = bodyEl.querySelectorAll('[id^="hd_"]');
+    var found = null;
+    for(var j = 0; j < all.length; j++){
+      if(all[j].getBoundingClientRect().top <= r.top + 140) found = all[j].id;
+      else break;
+    }
+    return found;
+  }
+
+  function syncTocActive(){
+    var toc = document.getElementById('articleToc');
+    if(!toc || !toc.classList.contains('is-visible')) return;
+    var items = toc.querySelectorAll('.article-toc__item');
+    if(!items.length) return;
+    var active = activeHeadingId();
+    var idx = active ? parseInt(active.slice(3), 10) : -1;
+    for(var i = 0; i < items.length; i++){
+      if(i === idx) items[i].classList.add('is-active');
+      else items[i].classList.remove('is-active');
+    }
   }
 
   function currentStartIndex(){
@@ -318,6 +354,7 @@
       } else {
         reader.scrollTop = 0;
       }
+      syncTocActive();
     });
   }
 
@@ -351,6 +388,7 @@
       pages = [];
       pageStarts = [];
     }
+    syncTocActive();
   }
 
   function toggleMode(){
@@ -472,6 +510,35 @@
       if(getMode() === 'page' && !dialogOpen()) e.preventDefault();
     }, { passive: false });
 
+    var tocRaf = 0;
+    reader.addEventListener('scroll', function(){
+      if(getMode() === 'page' || tocRaf) return;
+      tocRaf = requestAnimationFrame(function(){ tocRaf = 0; syncTocActive(); });
+    }, { passive: true });
+
+    // In PAGE mode the native scrollToHeading() cannot scroll the reader, so
+    // clicking a CONTENTS item jumps straight to the page holding that heading.
+    document.addEventListener('click', function(e){
+      var item = e.target && e.target.closest && e.target.closest('#articleToc .article-toc__item');
+      if(!item || getMode() !== 'page' || !pages.length) return;
+      var items = item.parentNode.querySelectorAll('.article-toc__item');
+      var idx = Array.prototype.indexOf.call(items, item);
+      var target = document.getElementById('hd_' + idx);
+      if(!target) return;
+      e.preventDefault();
+      e.stopPropagation();
+      for(var i = 0; i < pages.length; i++){
+        if(pages[i].contains(target)){
+          clearTimeout(swapTimer);
+          swapTimer = 0;
+          bodyEl.classList.remove('is-turning');
+          pageIndex = i;
+          renderPage();
+          break;
+        }
+      }
+    }, true);
+
     document.addEventListener('keydown', function(e){
       if(e.key === 'Escape' && panel && panel.classList.contains('is-open')) closePanel();
     });
@@ -533,6 +600,10 @@
     if(typeof origClose === 'function'){
       window.closeArticleReader = function(){
         closePanel();
+        var toc = document.getElementById('articleToc');
+        if(toc) Array.prototype.forEach.call(toc.querySelectorAll('.article-toc__item.is-active'), function(el){
+          el.classList.remove('is-active');
+        });
         return origClose.apply(this, arguments);
       };
     }
@@ -573,6 +644,10 @@
       mode: getMode,
       setMode: function(m){ try { localStorage.setItem(KEY_MODE, m === 'page' ? 'page' : 'scroll'); } catch (_) {} applyMode(); },
       turn: turnPage,
+      tocActive: function(){
+        var el = document.querySelector('#articleToc .article-toc__item.is-active');
+        return el ? el.textContent : null;
+      },
       page: function(){ return { index: pageIndex, count: pages.length, start: currentStartIndex() }; }
     };
   }
